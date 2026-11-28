@@ -15,15 +15,18 @@ Each step is skipped when its output already exists, so a failed or interrupted 
 resumes where it stopped. Use --force to redo everything, or --from STEP to redo from
 bake | convert | roads | site.
 """
-import argparse, base64, gzip, json, math, os, shutil, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, base64, gzip, json, math, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 import places
+import metafmt
 
 ROOT = Path(__file__).resolve().parent
 STEPS = ["bake", "convert", "roads", "site"]
+# blocks per metre of height in every bake of an area with "elevation_base_m" (token_env())
+ELEVATION_SCALE = 1.0
 ARNIS_WINDOWS_URL = "https://github.com/louis-e/arnis/releases/latest/download/arnis-windows.exe"
 EARTH = 6371000.0
 # How far past its own bbox a chunk's road graph reaches, so neighbours share the OSM nodes on
@@ -65,7 +68,57 @@ def lap(area, chunks):
     for c in chunks:
         s, w, n, e = c["bbox"]
         c["bbox"] = [round(s - LAP_M / 111320, 6), w, n, round(e + LAP_M / (111320 * math.cos(math.radians((s + n) / 2))), 6)]
+        if area.get("bake_pad_m"):
+            # A padded bake (pad_frame()) keeps the chunk's blocks where an unpadded bake would put them only if
+            # the bbox's width and height are less than half a metre past a whole metre (see pad_frame()), so
+            # the south and the east lap each grow by up to 1.5 m, in the 6-decimal steps the bbox is given in, until they are.
+            b = c["bbox"]
+            for i in range(16):
+                sb = round(s - (LAP_M + i * 0.1) / 111320, 6)
+                if math.modf(hav(n - sb, 0, 0))[0] < 0.5: b[0] = sb; break
+            for i in range(16):
+                eb = round(e + (LAP_M + i * 0.1) / (111320 * math.cos(math.radians((s + n) / 2))), 6)
+                if math.modf(hav(0, eb - w, (b[0] + n) / 2))[0] < 0.5: b[3] = eb; break
     return chunks
+
+
+def pad_frame(bbox, scale, pad_m):
+    """The bbox a chunk is baked with when its area sets "bake_pad_m": `bbox` grown by about pad_m metres on
+    every side, so that what Arnis works out over the whole bbox at once has settled by the chunk's own edge.
+
+    Arnis fits and smooths a bake's terrain over its own bbox: the built-up Gaussian (sigma 30 m, 91 cells
+    each way) is renormalised over the cells inside the bbox, so at a bbox edge it averages one side only
+    and two neighbours see the same slope from opposite sides; the coastal pull (25 m), the anomaly repair
+    and the road profiles stop at the edge too. With the pad all of that happens out in the pad, which
+    mca2web.py --crop then drops.
+
+    Returns (bake bbox, (x0, z0, x1, z1)): the block window of the padded world that is the chunk, end
+    exclusive. Its corner (x0, z0) is a whole block and the padded bake has the same blocks per degree as
+    an unpadded one (the padded width is (M + N) * scale blocks for an unpadded M * scale, and Arnis's
+    floor() of the metres gives M + N back), so the window is the chunk exactly as projection(bbox, scale)
+    places it, and nothing downstream (roads, addresses, the join) knows the bake was padded. lap() keeps
+    the bbox's metres under half a metre past a whole one so such an N exists."""
+    s, w, n, e = bbox
+    sx, sz, _ = projection(bbox, scale)
+    mx, mz = round(sx / scale), round(sz / scale)
+    gx, gz = (e - w) / sx, (n - s) / sz            # degrees per block, which the padded bake must keep
+    P = int(math.ceil(pad_m * scale))             # whole blocks of pad on the west and north sides
+    best = None
+    for nz in range(math.ceil(2 * P / scale) + 1, math.ceil(2 * P / scale) + 60):
+        nb = n + P * gz; sb = nb - (mz + nz) * scale * gz
+        if math.floor(hav(nb - sb, 0, 0)) != mz + nz: continue
+        for nx in range(math.ceil(2 * P / scale) + 1, math.ceil(2 * P / scale) + 60):
+            wb = w - P * gx; eb = wb + (mx + nx) * scale * gx
+            b = [round(v, 9) for v in (sb, wb, nb, eb)]
+            bx, bz, pj = projection(b, scale)
+            x0, z0 = pj(w, n); x1, z1 = pj(e, s)
+            err = max(abs(x0 - P), abs(z0 - P), abs(x1 - P - sx), abs(z1 - P - sz))
+            if best is None or err < best[0]: best = (err, b)
+            if err < 0.01: break
+        if best and best[0] < 0.01: break
+    if best is None or best[0] > 0.05:
+        sys.exit(f"pad_frame: no padded bbox for {bbox} keeps the chunk's blocks (best error {best and best[0]:.3f} blocks)")
+    return best[1], (P, P, P + int(sx) + 1, P + int(sz) + 1)
 
 
 def keep_chunks(area, chunks):
@@ -409,8 +462,12 @@ def join(area, chunks, out, seam_tol=6, log=print, sew_seams=True):
     info = []
     for c in chunks:
         cs = out / c["id"] / "site"
-        cm = json.loads((cs / "data" / "meta.json").read_text())
+        cm = metafmt.read(cs / "data")
         dx, dz, err = chunk_offset(parent, c["bbox"], lat0)
+        if "bbox" in cm and max(abs(p - q) for p, q in zip(cm["bbox"], c["bbox"])) > 2e-6:
+            # e.g. chunks of an earlier run reused across a change of "bake_pad_m", which also moves the lap (lap())
+            sys.exit(f"join: chunk {c['id']} was built for the bbox {cm['bbox']}, but this area's plan has {c['bbox']}. "
+                     f"Re-bake it with --only {c['id']} --force.")
         if cm.get("scale", 1) != chunk_scale(lat0, c["bbox"]):
             sys.exit(f"join: chunk {c['id']} was baked at scale {cm.get('scale', 1)}, but this area's frame wants "
                      f"{chunk_scale(lat0, c['bbox'])}. Re-bake it with --only {c['id']} --force.")
@@ -521,7 +578,9 @@ def join(area, chunks, out, seam_tol=6, log=print, sew_seams=True):
         if len(rparts) == len(info) and not area.get("roads_as_baked"):
             g, _, _ = join_roads(rparts, (psx, psz), seam_tol, log=lambda *a: None)
             sroads = dict(g, nodes=[[x - minx, z - minz] for x, z in g["nodes"]])
-        edits, seam_stats = seams.sew(info, read_pack, read_h, log, roads=sroads)
+        # building columns (mca2web.py b_<i>_<j>, beside each pack), so a building across a seam is moved and cut as one
+        def read_b(i, p): return (i["dir"] / "data" / f"{p['b']}.{ext}").read_bytes()
+        edits, seam_stats = seams.sew(info, read_pack, read_h, log, roads=sroads, read_b=read_b)
 
     shutil.rmtree(site, ignore_errors=True); data.mkdir(parents=True)
     # ---- packs and height tiles: link the bytes, translate the ids and the placement
@@ -587,16 +646,33 @@ def join(area, chunks, out, seam_tol=6, log=print, sew_seams=True):
             "chunks": [{"id": i["id"], "dx": i["sx"], "dz": i["sz"], "dy": i["sy"], "err": i["err"],
                         "w": round(chunk_rect(i)[2] - minx - i["sx"], 1), "d": round(chunk_rect(i)[3] - minz - i["sz"], 1)}
                        for i in info]}
-    (data / "meta.json").write_text(json.dumps(meta))
+    metafmt.write(data, meta, log)   # format 2: a small meta.json, the tile tables in data/tiles/ (tools/metafmt.py)
     # overhead colour layer for the 2D map (optional: the map falls back to roads on parchment)
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "maptiles.py"), str(site)], capture_output=True, text=True)
     log("join: " + (r.stdout.strip().splitlines() or [""])[-1] if r.returncode == 0 else f"join: map colour layer skipped ({r.stderr.strip()[-300:]})")
     copy_web(site)
+    check = road_check(site, log)
     size = sum(f.stat().st_size for f in site.rglob("*") if f.is_file())
     return {"chunks": len(info), "blocks": [width, depth, height], "packs": len(packs), "quads": quads,
             "nodes": len(roads["nodes"]), "places": len(pl), "edges": len(roads["edges"]), "seam_nodes_merged": merged,
             "projection_error_blocks": round(worst, 2), "site_mb": round(size / 1e6, 2),
-            **({"seams": seam_stats} if seam_stats else {})}
+            **({"seams": seam_stats} if seam_stats else {}), **({"roadcheck": check} if check else {})}
+
+
+def road_check(site, log=print, minutes=40):
+    """Drive every road of the joined site (tools/roadcheck.py): site/roadcheck.json and site/roadcheck-spots.json, the
+    worst defects as audit.yml spots. Its own process with a time limit, so nothing it does can fail or stall a build;
+    returns its summary numbers, or None."""
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "roadcheck.py"), str(site), "--quiet",
+                            "--max-seconds", str(minutes * 60)], capture_output=True, text=True, timeout=minutes * 60 + 600)
+        if r.returncode: log(f"join: road check skipped ({(r.stderr or r.stdout).strip()[-300:]})"); return None
+        for line in r.stdout.strip().splitlines(): log("join: " + line)
+        return json.loads((site / "roadcheck.json").read_text())["summary"]
+    except BaseException as e:   # a timeout or anything else: the build goes on without the report
+        if isinstance(e, KeyboardInterrupt): raise
+        log(f"join: road check skipped ({e})")
+        return None
 
 
 def find_arnis(arg):
@@ -625,8 +701,19 @@ def run(cmd, log, env=None):
 
 def token_env(area, chunk_km2):
     """Mapillary street photos are optional. The token is read from a file outside the repo or
-    from the environment, handed to Arnis for that one run, and never printed or written."""
+    from the environment, handed to Arnis for that one run, and never printed or written.
+
+    Also the elevation base grid: with "elevation_base_m" in the area file every bake maps metres to blocks
+    at one vertical scale, ELEVATION_SCALE blocks per metre (the frame's 1 block = 1 metre at lat0), from a
+    base a whole number of blocks above elevation_base_m (tools/arnis-fixed-base.patch, built into the CI's
+    Arnis). Arnis's own fit starts each bake at its own lowest cell, so neighbouring bakes differ by a
+    fraction of a block that the join's whole-block lift cannot take out; on the grid they differ by whole
+    blocks only. Without the key the variables are cleared, so Arnis fits as it always did."""
     env = os.environ.copy()
+    env.pop("ARNIS_ELEVATION_BASE_M", None); env.pop("ARNIS_ELEVATION_SCALE", None)
+    if area.get("elevation_base_m") is not None:
+        env["ARNIS_ELEVATION_BASE_M"] = str(float(area["elevation_base_m"]))
+        env["ARNIS_ELEVATION_SCALE"] = str(ELEVATION_SCALE)
     if not area.get("mapillary") or chunk_km2 > 0.10:  # Arnis only fetches facades for tiny areas
         env.pop("MAPILLARY_TOKEN", None)
         return env
@@ -635,6 +722,14 @@ def token_env(area, chunk_km2):
         env["MAPILLARY_TOKEN"] = Path(path).read_text().strip()
     return env
 
+
+PHOTO_GAP = re.compile(r"Warning: \d+ aerial photo blocks[^\n]*failed|aerial photos? [^\n]*unavailable|could not cache everything[^\n]*\n(?:\s*-[^\n]*\n)*?\s*- aerial photos")
+
+def photo_gaps(log, start):
+    """Aerial photo failures Arnis reported in build.log from byte `start` on (the bake's own output)."""
+    with open(log, "rb") as f:
+        f.seek(start); text = f.read().decode("utf-8", "replace")
+    return PHOTO_GAP.findall(text)
 
 def enrich_osm(arnis, bstr, opts, osm, work, log, env, cid, what=True):
     """Area option "enrich": more building tags before the bake (tools/enrich_osm.py): true for all, or a
@@ -651,8 +746,20 @@ def enrich_osm(arnis, bstr, opts, osm, work, log, env, cid, what=True):
     pre = [arnis, f"--bbox={bstr}", f"--output-dir={work / 'world'}", f"--save-json-file={osm}",
            "--no-update-check", "--prewarm"] + opts
     print("  $", " ".join(str(c) for c in pre))
-    with open(log, "ab") as f:
-        r = subprocess.run([str(c) for c in pre], stdout=f, stderr=subprocess.STDOUT, env=env)
+    # The aerial photo host throttles a busy build; a bake with photos missing paints lawns as grey paving and
+    # drops trees, with no error. So the prewarm repeats, with growing pauses, until the photos are complete,
+    # and the chunk fails rather than bake from a cache with holes.
+    for attempt, pause in enumerate((0, 60, 180, 420, 900)):
+        if pause:
+            print(f"[{cid}] aerial photos incomplete, trying again in {pause} s"); time.sleep(pause)
+        r = subprocess.run([str(c) for c in pre], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        with open(log, "ab") as f: f.write(r.stdout)
+        text = r.stdout.decode("utf-8", "replace")
+        photos = PHOTO_GAP.search(text)
+        if not photos: break
+    else:
+        sys.exit(f"[{cid}] aerial photos still incomplete after {attempt + 1} tries ({photos.group(0).strip()}); "
+                 "not baking from a cache with holes")
     # A prewarm exits 1 when anything could not be cached (the laser index, say), after osm.json is written.
     try:
         ok = osm.exists() and json.loads(osm.read_text()).get("elements") is not None
@@ -669,10 +776,19 @@ def enrich_osm(arnis, bstr, opts, osm, work, log, env, cid, what=True):
         if "heights" not in what: cmd.append("--no-overture")
     print("  $", " ".join(str(c) for c in cmd))
     try:
-        with open(log, "ab") as f:
-            r = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, timeout=1800)
-        if r.returncode or not out.exists(): raise RuntimeError(f"exit {r.returncode}")
-        st = json.loads(stats.read_text())
+        # Roof colours come from the same aerial photos: tiles the host refused are asked for again (those that
+        # came are cached), and a chunk never bakes with some of its roofs left without their colour.
+        for pause in (0, 60, 180, 420):
+            if pause:
+                print(f"[{cid}] enrich: {lost} photo tiles missing, asking again in {pause} s"); time.sleep(pause)
+            with open(log, "ab") as f:
+                r = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, timeout=1800)
+            if r.returncode or not out.exists(): raise RuntimeError(f"exit {r.returncode}")
+            st = json.loads(stats.read_text())
+            lost = sum(int(v.get("failed") or 0) for v in st.get("sources", {}).values() if isinstance(v, dict))
+            if not lost: break
+        else:
+            sys.exit(f"[{cid}] enrich: {lost} aerial photo tiles still missing for roof colours; not baking this chunk")
         print(f"[{cid}] enrich: {st.get('buildings', 0)} buildings, {st.get('roof_colours_written', 0)} roof colours, "
               f"{st.get('levels_filled', 0)} storey counts and {st.get('heights_filled', 0)} heights filled; sources "
               + ", ".join(f"{k} {'ok' if v.get('ok') else 'failed'}" for k, v in st.get("sources", {}).items()))
@@ -687,6 +803,12 @@ def build_chunk(area, chunk, args, work, overhang=0):
     bstr = ",".join(f"{v:.6f}" for v in bbox)
     h, w = km(bbox)
     scale = chunk_scale(frame(area), bbox)   # not 1 only in a conformal area
+    # "bake_pad_m": Arnis bakes a bbox that much wider on every side and the convert crops it back (pad_frame());
+    # only the bake (and its OSM prewarm) sees the wider bbox, everything after it the chunk's own
+    # (conformal areas only: lap() keeps their chunk bboxes such that pad_frame() can place the padded bake exactly)
+    pad = area.get("bake_pad_m", 0) if frame(area) is not None else 0
+    bake_bbox, crop = pad_frame(bbox, scale, pad) if pad else (bbox, None)
+    bake_bstr = ",".join(f"{v:.9f}" for v in bake_bbox) if pad else bstr
     work.mkdir(parents=True, exist_ok=True)
     site, log = work / "site", work / "build.log"
     world_parent, osm = work / "world", work / "osm.json"
@@ -705,9 +827,13 @@ def build_chunk(area, chunk, args, work, overhang=0):
         return hits[0] if hits else None
 
     if redo and world_dir() and (world_dir() / "metadata.json").exists():
-        baked = json.loads((world_dir() / "metadata.json").read_text()).get("scale", 1)
+        md = json.loads((world_dir() / "metadata.json").read_text())
+        baked = md.get("scale", 1)
         if baked != scale: sys.exit(f"[{chunk['id']}] the world in {world_parent} was baked at scale {baked}, "
                                     f"this area's frame wants {scale}: re-bake it with --force")
+        if (pad or not args.world) and "minGeoLat" in md and max(abs(md[k] - v) for k, v in zip(("minGeoLat", "minGeoLon", "maxGeoLat", "maxGeoLon"), bake_bbox)) > 1e-6:
+            sys.exit(f"[{chunk['id']}] the world in {world_parent} was baked for another bbox than "
+                     f"{bake_bstr}{' (bake_pad_m ' + str(pad) + ')' if pad else ''}: re-bake it with --force")
     if step("bake", lambda: world_dir() and osm.exists()):
         if args.world: sys.exit(f"--world {args.world} has no region files")
         shutil.rmtree(world_parent, ignore_errors=True); world_parent.mkdir(parents=True)
@@ -721,10 +847,23 @@ def build_chunk(area, chunk, args, work, overhang=0):
         if scale != 1: opts.append(f"--scale={scale}")
         source = [f"--save-json-file={osm}"]
         if area.get("enrich") and not args.osm:
-            enriched = enrich_osm(arnis, bstr, opts, osm, work, log, token_env(area, h * w), chunk["id"], area["enrich"])
+            enriched = enrich_osm(arnis, bake_bstr, opts, osm, work, log, token_env(area, h * w), chunk["id"], area["enrich"])
             if enriched: source = [f"--file={enriched}"]
-        cmd = [arnis, f"--bbox={bstr}", f"--output-dir={world_parent}"] + source + ["--no-update-check"] + opts
+        cmd = [arnis, f"--bbox={bake_bstr}", f"--output-dir={world_parent}"] + source + ["--no-update-check"] + opts
+        seen = log.stat().st_size if log.exists() else 0
         run(cmd, log, token_env(area, h * w))
+        gaps = photo_gaps(log, seen)
+        if gaps:   # a failed chunk is rebuilt; a baked one with holes in its photos would ship grey lawns
+            shutil.rmtree(world_parent, ignore_errors=True)
+            sys.exit(f"[{chunk['id']}] the bake ran with aerial photos missing ({gaps[0].strip()}); world discarded, build this chunk again")
+        if area.get("elevation_base_m") is not None:
+            # an Arnis without tools/arnis-fixed-base.patch ignores the variables and fits as before
+            with open(log, "rb") as f: f.seek(seen); said = f.read().decode(errors="replace")
+            grid = [l[l.index("Elevation base grid:"):] for l in said.splitlines() if "Elevation base grid:" in l]
+            if not grid and ("Realistic elevation" in said or "Elevation compressed" in said):
+                sys.exit(f"[{chunk['id']}] this Arnis has no elevation base grid (\"elevation_base_m\"): "
+                         "build it with tools/arnis-fixed-base.patch")
+            for l in grid: print(f"[{chunk['id']}] {l}")
         if not world_dir(): sys.exit(f"Arnis finished but wrote no world; see {log}")
         times["bake"] = time.time() - times["bake"]
 
@@ -740,6 +879,7 @@ def build_chunk(area, chunk, args, work, overhang=0):
         if grade and own and chunk["id"] != "all": grade += ["--bounds", ",".join(f"{v:.6f}" for v in own)]
         # "roads_as_baked": road surfaces stay as Arnis laid them (no re-grade here, no lift at seams in join())
         if grade and area.get("roads_as_baked"): grade += ["--no-regrade"]
+        if crop: grade += ["--crop", ",".join(map(str, crop))]   # a padded bake: keep the chunk's own blocks
         run([sys.executable, ROOT / "tools" / "mca2web.py", world_dir(), data] + (["--b64"] if args.b64 else []) + grade, log)
         times["convert"] = time.time() - times["convert"]
 
@@ -818,11 +958,16 @@ def main():
     if args.plan:
         lat0 = frame(area)
         if lat0 is not None: print(f"conformal frame: 1 block = 1 metre at latitude {lat0:.6f}")
+        if area.get("elevation_base_m") is not None:
+            print(f"elevation base grid: heights at {ELEVATION_SCALE} blocks per metre from a whole block above "
+                  f"{area['elevation_base_m']} m (needs Arnis with tools/arnis-fixed-base.patch)")
         for c in chunks:
             dx, dz, err = chunk_offset(area["bbox"], c["bbox"], lat0)
             k = chunk_scale(lat0, c["bbox"])
             print(" ", c["id"], ",".join(f"{v:.6f}" for v in c["bbox"]), f"at block ({dx}, {dz}),",
-                  *([f"scale {k},"] if k != 1 else []), f"error {err:.2f}")
+                  *([f"scale {k},"] if k != 1 else []), f"error {err:.2f}",
+                  *([f"baked as {','.join(f'{v:.9f}' for v in pad_frame(c['bbox'], k, area['bake_pad_m'])[0])}"]
+                    if area.get("bake_pad_m") and lat0 is not None else []))
         return
     overhang = OVERHANG if len(chunks) > 1 else 0
     out = Path(args.out) / area["slug"]
