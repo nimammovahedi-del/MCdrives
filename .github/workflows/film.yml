@@ -121,10 +121,10 @@ jobs:
             while :; do run loop.mp4 "$1" $2 $3 $q
               sz=$(stat -c %s "$1"); echo "$1 crf $q: $((sz / 1048576)) MB"; [ $sz -le $cap ] && break; q=$((q + 2)); done
           }
-          enc "$O-1080-av1.mp4" 1920 av1 30 22
-          enc "$O-1080.mp4" 1920 h264 23 23
-          enc "$O-720-av1.mp4" 1280 av1 34 9
-          enc "$O-720.mp4" 1280 h264 25 12
+          enc "$O-1080-av1.mp4" 1920 av1 26 14
+          enc "$O-1080.mp4" 1920 h264 20 18
+          enc "$O-720-av1.mp4" 1280 av1 30 6
+          enc "$O-720.mp4" 1280 h264 23 9
           ffmpeg -loglevel error -y -i loop.mp4 -frames:v 1 -vf scale=1920:-2:flags=lanczos -q:v 3 "$O-poster.jpg"
           ls -la web/home/assets/video
       - uses: actions/upload-artifact@v4
