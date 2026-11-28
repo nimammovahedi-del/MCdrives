@@ -65,8 +65,13 @@
     // so start playback straight away (muted inline video may autoplay everywhere)
     v.addEventListener('playing', () => { v.style.opacity = 1; }, { once: true });
     v.muted = true; v.playsInline = true; v.preload = 'auto';
-    v.src = (Math.max(screen.width, screen.height) <= 900 && v.dataset.srcSmall) || v.dataset.src;
+    // phones get the 720p film, everything else 1080p; AV1 where the browser plays it (sharper for the size), else H.264
+    const small = Math.max(screen.width, screen.height) <= 900, av1 = !!v.canPlayType('video/mp4; codecs="av01.0.08M.08"');
+    const d = v.dataset;
+    v.src = (small ? (av1 && d.srcSmallAv1) || d.srcSmall : (av1 && d.srcAv1)) || d.src;
     const go = () => { if (v.paused) v.play().catch(() => {}); };
+    // an AV1 file that fails to decode falls back to the H.264 one
+    v.addEventListener('error', () => { const h = small ? d.srcSmall : d.src; if (h && !v.src.endsWith(h)) { v.src = h; go(); } });
     go();
     // iPhones in Low Power Mode refuse autoplay: try again on the first touch, and when the tab comes back
     addEventListener('pointerdown', go, { once: true });

@@ -1,5 +1,5 @@
 {
- "about": "Homepage background: the banner's view over I-405 by Irvine Spectrum, following the Wedge EV south on the 405 through the El Toro Y onto I-5. Points are in the Orange County frame (roads.json).",
+ "about": "Homepage background: the banner's view over I-405 by Irvine Spectrum, following the Wedge EV south on the 405 at about 45 mph. Every frame is drawn (renderFps = fps), at 1920x1080. Points are in the Orange County frame (roads.json).",
  "from": [
   33653,
   33315
@@ -12,12 +12,12 @@
   "San Diego Freeway",
   "Santa Ana Freeway"
  ],
- "speed": 29,
+ "speed": 20,
  "startAt": 600,
  "seconds": 120,
  "fps": 30,
- "width": 1280,
- "height": 720,
+ "width": 1920,
+ "height": 1080,
  "crossfade": 2,
  "offset": [
   -634,
@@ -38,6 +38,6 @@
   "y": 520
  },
  "sky": "day",
- "renderFps": 10,
+ "renderFps": 30,
  "fogColor": "#bfdcff"
 }

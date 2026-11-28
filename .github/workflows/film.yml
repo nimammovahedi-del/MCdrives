@@ -39,7 +39,7 @@ jobs:
   shoot:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +60,7 @@ jobs:
           node tools/film_banner.js site "tools/film/$SHOT.json" frames ${{ matrix.range[0] }} ${{ matrix.range[1] }}
           FPS=$(python3 -c "import json; c = json.load(open('tools/film/$SHOT.json')); print(c.get('renderFps', c['fps']))")
           ffmpeg -loglevel error -framerate $FPS -start_number ${{ matrix.range[0] }} -i frames/f%05d.jpg \
-            -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg.mp4
+            -c:v libx264 -preset slow -crf 10 -pix_fmt yuv420p seg.mp4
           mkdir out && mv seg.mp4 "out/seg-$(printf %05d ${{ matrix.range[0] }}).mp4"
           cp frames/f$(printf %05d ${{ matrix.range[0] }}).jpg out/
       - uses: actions/upload-artifact@v4
@@ -86,22 +86,46 @@ jobs:
           XF=$(python3 -c "import json; print(json.load(open('tools/film/$SHOT.json')).get('crossfade', 2))")
           ls segs/seg-*.mp4 | sort | sed "s|^|file '$PWD/|; s|$|'|" > list.txt
           ffmpeg -loglevel error -f concat -safe 0 -i list.txt -c copy drawn.mp4
-          # frames drawn at renderFps are filled in to fps by motion interpolation (the camera only glides)
+          # frames drawn at renderFps are filled in to fps by motion interpolation when fewer are drawn (the camera only glides)
           FPS=$(python3 -c "import json; print(json.load(open('tools/film/$SHOT.json'))['fps'])")
-          ffmpeg -loglevel error -i drawn.mp4 -vf "minterpolate=fps=$FPS:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" \
-            -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p master.mp4
+          RF=$(python3 -c "import json; c = json.load(open('tools/film/$SHOT.json')); print(c.get('renderFps', c['fps']))")
+          if [ "$RF" = "$FPS" ]; then cp drawn.mp4 master.mp4; else
+            ffmpeg -loglevel error -i drawn.mp4 -vf "minterpolate=fps=$FPS:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" \
+              -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p master.mp4; fi
           T=$(ffprobe -v error -show_entries format=duration -of csv=p=0 master.mp4)
           # seamless loop: drop the first XF seconds, and crossfade the last XF seconds into them
           ffmpeg -loglevel error -i master.mp4 -filter_complex \
             "[0]split[a][b];[a]trim=start=$XF,setpts=PTS-STARTPTS[main];[b]trim=0:$XF,setpts=PTS-STARTPTS[head];[main][head]xfade=transition=fade:duration=$XF:offset=$(python3 -c "print($T-2*$XF)")[v]" \
             -map "[v]" -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p loop.mp4
           mkdir -p "web/home/assets/video"
+          rm -f web/home/assets/video/$SHOT-*
           O="web/home/assets/video/$SHOT"
-          ffmpeg -loglevel error -y -i loop.mp4 -vf scale=1280:-2:flags=lanczos -c:v libx264 -preset veryslow -crf 30 -maxrate 1100k -bufsize 2200k \
-            -pix_fmt yuv420p -movflags +faststart -an "$O-720.mp4"
-          ffmpeg -loglevel error -y -i loop.mp4 -vf scale=854:-2:flags=lanczos -c:v libx264 -preset veryslow -crf 31 -maxrate 700k -bufsize 1400k \
-            -pix_fmt yuv420p -movflags +faststart -an "$O-480.mp4"
-          ffmpeg -loglevel error -y -i loop.mp4 -frames:v 1 -vf scale=1600:-2:flags=lanczos -q:v 3 "$O-poster.jpg"
+          # enc <out> <width> <codec> <first crf> <max MB>: pick the lowest crf whose size, judged from the first 20 seconds,
+          # fits under the cap (Cloudflare Pages serves files up to 25 MiB), then encode the whole loop and step up if it still does not fit
+          AV1=libsvtav1; ffmpeg -hide_banner -encoders | grep -q libsvtav1 || AV1=libaom-av1
+          T=$(ffprobe -v error -show_entries format=duration -of csv=p=0 loop.mp4)
+          run() { # run <in> <out> <width> <codec> <crf>
+            if [ "$4" = av1 ] && [ $AV1 = libsvtav1 ]; then set -- "$@" -c:v libsvtav1 -preset 5 -crf $5 -g 240
+            elif [ "$4" = av1 ]; then set -- "$@" -c:v libaom-av1 -cpu-used 5 -row-mt 1 -crf $5 -b:v 0 -g 240
+            else set -- "$@" -c:v libx264 -preset slower -tune film -crf $5; fi
+            i=$1; o=$2; w=$3; shift 5
+            ffmpeg -loglevel error -y -i "$i" -vf scale=$w:-2:flags=lanczos "$@" -pix_fmt yuv420p -movflags +faststart -an "$o"
+          }
+          enc() {
+            q=$4; cap=$(($5 * 1048576))
+            ffmpeg -loglevel error -y -t 20 -i loop.mp4 -c copy probe.mp4
+            PT=$(ffprobe -v error -show_entries format=duration -of csv=p=0 probe.mp4)
+            while :; do run probe.mp4 probe-out.mp4 $2 $3 $q
+              est=$(python3 -c "import os; print(int(os.path.getsize('probe-out.mp4') * $T / $PT * 1.05))")
+              echo "$1 crf $q: about $((est / 1048576)) MB"; [ $est -le $cap ] && break; q=$((q + 2)); done
+            while :; do run loop.mp4 "$1" $2 $3 $q
+              sz=$(stat -c %s "$1"); echo "$1 crf $q: $((sz / 1048576)) MB"; [ $sz -le $cap ] && break; q=$((q + 2)); done
+          }
+          enc "$O-1080-av1.mp4" 1920 av1 30 22
+          enc "$O-1080.mp4" 1920 h264 23 23
+          enc "$O-720-av1.mp4" 1280 av1 34 9
+          enc "$O-720.mp4" 1280 h264 25 12
+          ffmpeg -loglevel error -y -i loop.mp4 -frames:v 1 -vf scale=1920:-2:flags=lanczos -q:v 3 "$O-poster.jpg"
           ls -la web/home/assets/video
       - uses: actions/upload-artifact@v4
         with:
