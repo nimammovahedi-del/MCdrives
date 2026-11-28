@@ -61,7 +61,15 @@
   // optional background video: shown only once it can play, never on save-data or reduced motion
   const v = document.querySelector('video[data-src]');
   if (v && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(navigator.connection && navigator.connection.saveData)) {
-    v.addEventListener('canplay', () => { v.style.opacity = 1; v.play().catch(() => {}); }, { once: true });
+    // fade in once frames are actually playing; with preload="none" a browser never fires canplay on its own,
+    // so start playback straight away (muted inline video may autoplay everywhere)
+    v.addEventListener('playing', () => { v.style.opacity = 1; }, { once: true });
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
     v.src = (Math.max(screen.width, screen.height) <= 900 && v.dataset.srcSmall) || v.dataset.src;
+    const go = () => { if (v.paused) v.play().catch(() => {}); };
+    go();
+    // iPhones in Low Power Mode refuse autoplay: try again on the first touch, and when the tab comes back
+    addEventListener('pointerdown', go, { once: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
   }
 })();
