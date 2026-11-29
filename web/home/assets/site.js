@@ -12,6 +12,19 @@
       rows.forEach((r, ry) => [...r].forEach((b, rx) => { if (b !== '1') return; x.fillStyle = '#c4c0b7'; x.fillRect((cx + rx) * S + D, ry * S + D, S, S);
         x.fillStyle = ry === 3 ? '#2f7d32' : '#161616'; x.fillRect((cx + rx) * S, ry * S, S, S); })); cx += rows[0].length + 1; } });
 
+  // phone menu: the page links fold into a button on small screens
+  const nav = one('header.nav');
+  if (nav) { const w = one('.wrap', nav), cta = one('.btn.sm', w);
+    if (!all('a.l', w).some(a => a.getAttribute('href') === 'legal')) { const lg = document.createElement('a'); lg.className = 'l m-only'; lg.href = 'legal'; lg.textContent = 'Legal & Privacy';
+      if (location.pathname.replace(/\.html$/, '').endsWith('/legal')) { lg.classList.add('on'); lg.setAttribute('aria-current', 'page'); } cta.before(lg); }
+    const mb = document.createElement('button'); mb.className = 'mb'; mb.setAttribute('aria-label', 'Menu'); mb.setAttribute('aria-expanded', 'false');
+    mb.innerHTML = '<svg class="o" viewBox="0 0 5 5" aria-hidden="true"><path d="M0 0h5v1H0zM0 2h5v1H0zM0 4h5v1H0z" fill="currentColor"/></svg><svg class="x" viewBox="0 0 5 5" aria-hidden="true"><path d="M0 0h1v1h1v1h1V1h1V0h1v1H4v1H3v1h1v1h1v1H4V4H3V3H2v1H1v1H0V4h1V3h1V2H1V1H0z" fill="currentColor"/></svg>';
+    w.append(mb);
+    const set = o => { nav.classList.toggle('menu-open', o); mb.setAttribute('aria-expanded', String(o)); };
+    mb.addEventListener('click', () => set(!nav.classList.contains('menu-open')));
+    document.addEventListener('click', e => { if (!nav.contains(e.target)) set(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') set(false); }); }
+
   // compare slider
   all('.cmp').forEach(el => { const set = e => { const r = el.getBoundingClientRect(); el.classList.remove('auto'); el.style.setProperty('--x', Math.max(3, Math.min(97, (e.clientX - r.left) / r.width * 100)) + '%'); };
     let down = false; el.addEventListener('pointerdown', e => { down = true; el.setPointerCapture(e.pointerId); set(e); });
