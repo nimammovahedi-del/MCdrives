@@ -50,10 +50,10 @@ function syncOverlay(now) {
     const parked = new Map(); for (const u of S.units) { u.mark = null;
       if (u.state === 'moving') { const m = new THREE.Mesh(ribbon(u.path.map(n => P3(n)), 6, 3), flat(0x3d8bff, 0.85)); m.renderOrder = 7; dyn.add(m); const tg = ring(0x3d8bff, 12, 17); tg.position.set(...P3(u.target)); tg.position.y += 3; dyn.add(tg); u.mark = policeCar(); dyn.add(u.mark); }
       else if (u.state === 'idle') { const k = parked.get(u.home) || 0; parked.set(u.home, k + 1); const pc = policeCar(); pc.position.set(...P3(u.home)); pc.position.y += 1; pc.userData.slot = k; pc.userData.base = P3(u.home); if (S.pick === u.id) { const rg = ring(0xffffff, 12, 16); rg.position.set(...P3(u.home)); rg.position.y += 3; dyn.add(rg); } dyn.add(pc); } }
-    if (ended && S.car.trail.length > 1) { const pts = S.car.trail.map(n => P3(n)), cp = carPos(); pts.push([cp[0], groundY(cp[0], cp[1]), cp[1]]); const m = new THREE.Mesh(ribbon(pts, 6, 3.5), flat(0x4a1012, 0.95)); m.renderOrder = 8; dyn.add(m); }
+    if (ended && S.car.trail.length > 1) { const pts = S.car.trail.map(n => P3(n)), cp = carPos(); pts.push([cp[0], groundY(cp[0], cp[1]), cp[1]]); const w = new THREE.Mesh(ribbon(pts, 11, 3.3), flat(0xffffff, 0.9)); w.renderOrder = 7; dyn.add(w); const m = new THREE.Mesh(ribbon(pts, 6, 3.5), flat(0x4a1012, 0.95)); m.renderOrder = 8; dyn.add(m); }
     dispose(planG); if (ended && SC.plan && S.how !== 'sealed') for (const n of SC.plan) { const rg = ring(0xffffff, 14, 20); rg.position.set(...P3(n)); rg.position.y += 4; planG.add(rg); } }
   // what the block under the pointer would do: who goes, by which way, and which roads close
-  const hi = hover >= 0 && !ended ? hoverInfo : null; if (hi !== hovFor) { hovFor = hi; dispose(hovG); if (hi && hi.unit) { const good = S.t + hi.eta + 0.5 < hi.car; const r = new THREE.Mesh(ribbon(hi.path.map(n => P3(n)), 6, 3.2), flat(good ? 0x46c06a : 0xe5484d, 0.9)); r.renderOrder = 8; hovG.add(r); const c = new THREE.Mesh(segs(hi.roads, 14, 2.6), flat(0xf4c430, 0.6)); c.renderOrder = 8; hovG.add(c); } }
+  const hi = hover >= 0 && !ended ? hoverInfo : null; if (hi !== hovFor) { hovFor = hi; dispose(hovG); if (hi && hi.unit) { const good = S.t + hi.eta + 0.5 < hi.car; const r = new THREE.Mesh(ribbon(hi.path.map(n => P3(n)), 6, 3.2), flat(good ? 0x46c06a : 0xff9a2e, 0.9)); r.renderOrder = 8; hovG.add(r); const c = new THREE.Mesh(segs(hi.roads, 14, 2.6), flat(0xf4c430, 0.6)); c.renderOrder = 8; hovG.add(c); } }
   const k = iconScale(), blink = Math.floor(now / 220) % 2;
   dyn.traverse(o => { if (o.userData.car) { o.scale.setScalar(k); if (o.userData.base) { const b = o.userData.base; o.position.set(b[0] + o.userData.slot * 3 * k, b[1] + 1, b[2]); } if (o.userData.lights) { o.userData.lights[0].visible = !!blink; o.userData.lights[1].visible = !blink; } } });
   for (const u of S.units) if (u.state === 'moving' && u.mark) { const p = along(u.path, u.times, S.t); u.mark.position.set(p[0], groundY(p[0], p[1]) + 1, p[1]); u.mark.rotation.y = p[2]; }
@@ -63,7 +63,7 @@ function syncOverlay(now) {
   const kb = Math.max(1, camera.position.distanceTo(controls.target) / 1400); overlay.traverse(o => { if (o.userData.beacon) o.scale.set(kb, Math.min(kb, 2.2), kb); else if (o.userData.ring) o.scale.set(kb, kb, 1); });
   // tags on the most urgent ways out
   const L = $('labels'), r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3(); let html = '';
-  if (!ended) for (const [t, n] of z.exits.slice(0, 6)) { const p = P3(n); v.set(p[0], p[1] + 34 * Math.min(kb, 2.2), p[2]).project(camera); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue; html += '<div class="xl" style="left:' + ((v.x + 1) / 2 * r.width).toFixed(0) + 'px;top:' + ((1 - v.y) / 2 * r.height).toFixed(0) + 'px">' + fmt(t - S.t) + '<small>' + (A.nm[n] || '') + '</small></div>'; }
+  if (!ended) for (const [t, n] of z.exits.slice(0, 6)) { const p = P3(n); v.set(p[0], p[1] + 34 * Math.min(kb, 2.2), p[2]).project(camera); if (v.z > 1) continue; html += '<div class="xl" style="left:' + Math.max(70, Math.min(r.width - 90, (v.x + 1) / 2 * r.width)).toFixed(0) + 'px;top:' + Math.max(96, Math.min(r.height - 8, (1 - v.y) / 2 * r.height)).toFixed(0) + 'px">' + fmt(t - S.t) + '<small>' + (A.nm[n] || '') + '</small></div>'; }
   if (L.dataset.h !== html) { L.dataset.h = html; L.innerHTML = html; }
 }
 function pick3(e) { const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1, 0.5).unproject(camera), o = camera.position, d = v.sub(o).normalize();
@@ -72,7 +72,8 @@ function pick3(e) { const r = renderer.domElement.getBoundingClientRect(), v = n
 // the junction nearest the pointer on screen, so tall buildings and tilt never push the choice sideways
 function pickNode(e) { const hit = pick3(e); if (!hit) return -1; const r = renderer.domElement.getBoundingClientRect(), mx2 = e.clientX - r.left, my = e.clientY - r.top, d = camera.position.distanceTo(controls.target), v = new THREE.Vector3(); let best = -1, bd = 30;
   for (const n of around(hit[0] | 0, hit[1] | 0, Math.max(40, Math.min(220, d * 0.05)))) { if (A.exit[n]) continue; const p = P3(n); v.set(p[0], p[1], p[2]).project(camera); const px = Math.hypot((v.x + 1) / 2 * r.width - mx2, (1 - v.y) / 2 * r.height - my) - (A.uadj[n].length > 4 ? 6 : 0); if (px < bd) { bd = px; best = n; } } return best; }
-let fly = null;
+let fly = null, lastPtr = null, repick = 0, tipTick = 0;
+function homeView() { fly = null; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); }
 function flyTo(x, z, dist) { const t = controls.target.clone(), p = camera.position.clone(), nt = new THREE.Vector3(x, groundY(x | 0, z | 0), z), dir = p.clone().sub(t).normalize().multiplyScalar(dist ?? p.distanceTo(t)); fly = { t0: performance.now(), t, p, nt, np: nt.clone().add(dir) }; }
 function init3d() {
   renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -83,13 +84,17 @@ function init3d() {
     fragmentShader: 'uniform sampler2D map; uniform float uR; varying vec2 vUv; varying vec2 vXZ; varying float vS; void main(){ vec3 c = texture2D(map, vUv).rgb * vS; if (distance(vXZ, vec2(2560.0)) > uR) c *= 0.5; gl_FragColor = vec4(c, 1.0); }' });
   camera = new THREE.PerspectiveCamera(40, 1, 5, 30000); controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }; controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-  controls.screenSpacePanning = false; controls.maxPolarAngle = 1.3; controls.minDistance = 120; controls.maxDistance = 9000; controls.enableDamping = true; controls.zoomSpeed = 1.3;
+  controls.screenSpacePanning = false; controls.maxPolarAngle = 1.3; controls.minDistance = 120; controls.maxDistance = 9000; controls.enableDamping = true; controls.zoomSpeed = 2.6;
   const fit = () => { const r = $('world').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); sizeMap(); }; addEventListener('resize', fit); fit();
   const el = renderer.domElement; let down = null;
   el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; fly = null; });
-  el.addEventListener('pointermove', e => { if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
+  el.addEventListener('pointermove', e => { lastPtr = e; if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
+  // zooming in heads for the spot under the pointer, and the choice under the pointer is found again whenever the view moves
+  el.addEventListener('wheel', e => { fly = null; if (e.deltaY < 0 && W.name) { const h = pick3(e); if (h) { const dx = (h[0] - controls.target.x) * 0.22, dz = (h[1] - controls.target.z) * 0.22; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } } repick = 2; }, { capture: true, passive: true });
+  controls.addEventListener('change', () => { if (!repick) repick = 1; });
+  el.addEventListener('dblclick', e => { const h = pick3(e); if (h) flyTo(h[0], h[1], Math.max(300, camera.position.distanceTo(controls.target) * 0.45)); });
   el.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && e.button === 0 && hover >= 0) send(hover, hoverInfo); down = null; });
-  el.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; });
+  el.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; lastPtr = null; });
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
 function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; hoverInfo = null; } if (n < 0 || ended) { tip.style.display = 'none'; return; }
@@ -97,7 +102,7 @@ function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; ho
   const h = hoverInfo, r = $('world').getBoundingClientRect(), shut = S.blocks.some(b => b.n === n), going = S.units.some(u => u.target === n && u.state === 'moving'); let body;
   if (shut) body = 'Already closed'; else if (going) body = 'A unit is on its way here'; else if (!h.unit) body = '<span class="bad">No free unit</span>'; else { const m = h.car - (S.t + h.eta), now = S.zone.open;
     body = 'Unit ' + h.unit.id + ' gets here in ' + secs(h.eta) + '<br>' + (!isFinite(h.car) ? '<span class="good">The car cannot reach this</span>' : h.seen <= S.t ? '<span class="warn">The car may already be past here</span>' : m > 0.5 ? '<span class="good">Beats the car by ' + secs(m) + '</span>' : '<span class="bad">Too slow: the car could pass ' + secs(m) + ' earlier</span>') +
-      '<br>Ways out: ' + now + ' → <span class="' + (h.after < now ? 'good' : 'warn') + '">' + h.after + '</span>' + (h.after === now && isFinite(h.afterEsc) && h.afterEsc - S.zone.esc > 3 ? ', buys ' + secs(h.afterEsc - S.zone.esc) : h.after === now ? ' (closes nothing new)' : ''); }
+      '<br>' + (h.after < now ? 'Ways out: ' + now + ' → <span class="good">' + h.after + '</span>' : isFinite(h.afterEsc) && h.afterEsc - S.zone.esc > 3 ? '<span class="good">Holds the car up by ' + secs(h.afterEsc - S.zone.esc) + '</span>' : 'Closes no way out on its own'); }
   tip.innerHTML = '<b>' + (A.nm[n] || 'Junction') + '</b><br>' + body; tip.style.display = 'block'; tip.style.left = Math.max(4, Math.min(r.width - 270, e.clientX - r.left + 16)) + 'px'; tip.style.top = Math.max(4, Math.min(r.height - 90, e.clientY - r.top + 16)) + 'px'; }
 
 // =============================================================== the paper map, small in the corner or opened large
@@ -136,13 +141,13 @@ $('mapbtn').onclick = toggleMap;
 
 // =============================================================== run
 function frame(now) { requestAnimationFrame(frame); if (!S || !W.name || W.name !== A.name) return;
-  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; step(dt * 3 * speed * auto); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) hoverInfo = null, hoverInfo = preview(hover); ui(); }
+  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; step(dt * 3 * speed * auto); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
   if (fly) { const k = Math.min(1, (now - fly.t0) / 700), s = k * k * (3 - 2 * k); controls.target.lerpVectors(fly.t, fly.nt, s); camera.position.lerpVectors(fly.p, fly.np, s); if (k >= 1) fly = null; }
-  controls.update(); streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.key === 'm' || e.key === 'M') toggleMap(); });
-$('go').onclick = () => toggle(); $('again').onclick = () => newGame(SCEN.indexOf(SC)); $('heli').onclick = heli; $('maplabel').textContent = 'Map: click to look there';
+  controls.update(); if (repick) { repick = 0; if (lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.code === 'Home' || e.key === 'h' || e.key === 'H') homeView(); if (e.key === 'm' || e.key === 'M') toggleMap(); });
+$('go').onclick = () => { if (ended) $('over').style.display = 'grid'; else toggle(); }; $('again').onclick = () => newGame(SCEN.indexOf(SC)); $('heli').onclick = heli; $('maplabel').textContent = 'Map: click to look there';
 $('fast').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('fast').textContent = 'Speed: ' + ({ 1: 'normal', 2: 'fast', 0.5: 'slow' })[speed]; };
 init3d(); requestAnimationFrame(frame);
 Promise.all([fetch('arenas.json').then(r => r.json()), fetch('scenarios.json').then(r => r.ok ? r.json() : null).catch(() => null)]).then(([list, sc]) => { ARENAS = list;
   SCEN = sc || list.map((a, i) => ({ id: a.name, a: i, start: a.start, head: 0, units: a.units, par: a.par, label: a.label, short: a.label.split(',')[0], tier: ['Easier', 'Medium', 'Hard'][i] }));
-  const q = new URLSearchParams(location.search).get('all'); if (q) window.GRADING = true; return newGame(0); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p>'; });
+  let go = SCEN.findIndex(x => unlocked(x) && stars(x) < 3); if (go < 0) go = 0; return newGame(go, true); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p>'; });

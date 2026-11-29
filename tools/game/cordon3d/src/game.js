@@ -31,8 +31,17 @@ function prepare(a) {
     const s = a.names[k]; if (s && s !== 'ramp') for (const v of [p, q]) if (c < a.nmc[v]) { a.nmc[v] = c; a.nm[v] = s; } });
   a.exit = new Uint8Array(n); a.nodes.forEach((p, i) => { if (Math.hypot(p[0] - C, p[1] - C) > a.R) a.exit[i] = 1; });
   a.grid = new Map(); a.nodes.forEach((p, i) => { if (!a.uadj[i].length) return; const k = (p[0] >> 6) + ',' + (p[1] >> 6); (a.grid.get(k) || a.grid.set(k, []).get(k)).push(i); });
-  a.camSet = new Set(a.cams);
+  // every area gets at least 9 cameras: fuel stations first, then traffic cameras on main junctions far from the others
+  { const cand = []; a.nodes.forEach((p, i) => { if (a.nmc[i] <= 4 && a.uadj[i].length >= 6 && !a.exit[i] && Math.hypot(p[0] - C, p[1] - C) > 500) cand.push(i); }); a.cams = a.cams.filter(n => !a.exit[n]);
+    while (a.cams.length < 9 && cand.length) { let best = -1, bd = -Infinity; for (const c of cand) { let d = Infinity; for (const m of a.cams) d = Math.min(d, Math.hypot(a.nodes[c][0] - a.nodes[m][0], a.nodes[c][1] - a.nodes[m][1])); if (!a.cams.length) d = -Math.hypot(a.nodes[c][0] - C, a.nodes[c][1] - C - 900); if (d > bd) { bd = d; best = c; } } a.cams.push(best); } }
+  a.cams0 = a.cams.slice(); a.camSet = new Set(a.cams);
+  a.comp = new Int32Array(n).fill(-1); let nc = 0; for (let s0 = 0; s0 < n; s0++) { if (a.comp[s0] >= 0) continue; const st = [s0]; a.comp[s0] = nc; while (st.length) { const v = st.pop(), ad = a.uadj[v]; for (let i = 0; i < ad.length; i += 2) if (a.comp[ad[i]] < 0) { a.comp[ad[i]] = nc; st.push(ad[i]); } } nc++; }
 }
+// cameras for one chase: the area's own, plus traffic cameras part way along the quickest ways out, so sightings do happen
+function levelCams(a, start) { const r = dijkstra([[start, 0]], a.adj, a.w, 1), cams = a.cams0.slice(); let added = 0;
+  for (const [D, v] of exitsOf(r)) { if (added >= 4) break; const path = pathTo(r.P, v); let best = -1, bd = Infinity; for (const u of path) { const d = Math.abs(r.D[u] - D * 0.55); if (d < bd && !a.exit[u] && u !== start && r.D[u] > 15) { bd = d; best = u; } }
+    if (best < 0 || cams.some(m => Math.hypot(a.nodes[m][0] - a.nodes[best][0], a.nodes[m][1] - a.nodes[best][1]) < 250)) continue; cams.push(best); added++; }
+  a.cams = cams; a.camSet = new Set(cams); }
 // where the patrol cars wait: spread as far apart as possible along the main roads, the same every time
 function patrol(a, n) { const key = 'p' + n; if (a[key]) return a[key]; const cand = []; a.nodes.forEach((p, i) => { if (a.nmc[i] <= 4 && a.uadj[i].length >= 6 && Math.hypot(p[0] - C, p[1] - C) < a.R * 0.82) cand.push(i); });
   const out = [], dist = new Float64Array(cand.length).fill(Infinity); let cur = cand.reduce((b, i) => Math.hypot(a.nodes[i][0] - C, a.nodes[i][1] - C) < Math.hypot(a.nodes[b][0] - C, a.nodes[b][1] - C) ? i : b, cand[0]);
@@ -58,7 +67,9 @@ function closedAt(e, extra) { let t = S.closed.get(e); const p = S.pending.get(e
 // soonest the car could reach each junction. mode 'seen': it cannot have passed a silent camera. mode 'now': only blocks already in place.
 function flood(extra, mode) { const [f, tf] = S.fix;
   return dijkstra([[f, tf]], A.adj, A.w, CARF, (e, d, u) => { if (mode === 'seen' && u !== f && A.camSet.has(u)) return false; const t = mode === 'now' ? S.closed.get(e) : closedAt(e, extra); return !(t !== undefined && d >= t); }); }
-function exitsOf(r) { const out = []; for (let v = 0; v < r.D.length; v++) if (A.exit[v] && isFinite(r.D[v]) && r.P[v] >= 0 && !A.exit[r.P[v]]) out.push([r.D[v], v]); return out.sort((a, b) => a[0] - b[0]); }
+// ways out, one per road: several lanes or driveways of one road leaving at the same place count once
+function exitsOf(r) { const best = new Map(); for (let v = 0; v < r.D.length; v++) if (A.exit[v] && isFinite(r.D[v]) && r.P[v] >= 0 && !A.exit[r.P[v]]) { const p = A.nodes[v], nm = A.nm[v], key = nm ? nm + '|' + Math.floor((Math.atan2(p[1] - C, p[0] - C) + Math.PI) / (Math.PI / 4)) : (p[0] >> 8) + ',' + (p[1] >> 8); const b = best.get(key); if (!b || r.D[v] < b[0]) best.set(key, [r.D[v], v]); }
+  return [...best.values()].sort((a, b) => a[0] - b[0]); }
 function zone() {
   S.pending = new Map(); for (const u of S.units) if (u.state === 'moving') for (const e of u.roads) if (!S.pending.has(e) || u.eta < S.pending.get(e)) S.pending.set(e, u.eta);
   const r = flood(), seen = flood(null, 'seen'), ex = exitsOf(r), now = exitsOf(flood(null, 'now'));
@@ -66,6 +77,8 @@ function zone() {
   const leads = new Uint8Array(A.nodes.length), st = []; for (const [, v] of ex) { leads[v] = 1; st.push(v); }
   while (st.length) { const v = st.pop(), ra = A.radj[v]; for (let i = 0; i < ra.length; i += 2) { const u = ra[i], e = ra[i + 1]; if (leads[u] || !isFinite(r.D[u])) continue; const t = closedAt(e); if (t !== undefined && r.D[u] >= t) continue; leads[u] = 1; st.push(u); } }
   S.zone = { D: r.D, seen: seen.D, exits: ex, esc: ex.length ? ex[0][0] : Infinity, open: ex.length, openNow: now.length, leads, ver: (S.zone ? S.zone.ver : 0) + 1 };
+  // the fewest further roadblocks that would still seal the area, or -1 when the free units can no longer do it
+  { const idle = S.units.filter(u => u.state === 'idle').length; S.zone.need = !ex.length ? 0 : idle ? solve(idle).k : -1; }
 }
 // everything the player wants to know before committing a unit to junction n
 function preview(n) { const idle = S.units.filter(u => u.state === 'idle'); if (!idle.length) return { unit: null };
@@ -97,7 +110,7 @@ function step(dt) {
     c.replan = true; zone(); }
   for (let guard = 0; !ended && guard < 600; guard++) {
     if (c.to < 0) {
-      if (c.replan || c.path[c.i] !== c.at || c.i + 1 >= c.path.length) { c.replan = false; if (!planCar()) return finish('sealed'); }
+      if (c.replan || c.path[c.i] !== c.at || c.i + 1 >= c.path.length) { c.replan = false; if (!planCar()) { if (S.zone.open > 0) c.caughtAt = A.nodes[c.at]; return finish(S.zone.open > 0 ? 'caught' : 'sealed'); } }
       const nx = c.path[c.i + 1], e = c.pe[c.i + 1]; if (nx === undefined) return finish('escaped');
       if (S.closed.has(e)) { S.breach++; console.error('car entered a closed road', e); }
       c.from = c.at; c.to = nx; c.e = e; c.t0 = c.tArr ?? S.t; c.t1 = c.t0 + A.w[e] / CARF; c.turned = false; c.stopAt = null; }
@@ -108,44 +121,57 @@ function step(dt) {
     if (A.camSet.has(c.at)) sighting(c.at, c.tArr, 'Camera sighting on <b>' + (A.nm[c.at] || 'a side road') + '</b>.');
   }
   // a unit driving to its post spots the car if they come within 90 m
-  if (c.to >= 0 && S.t - S.lastSeen > 6) { const cp = carPos(); for (const u of S.units) if (u.state === 'moving') { const p = along(u.path, u.times, S.t); if (Math.hypot(p[0] - cp[0], p[1] - cp[1]) < 90) { S.lastSeen = S.t; sighting(c.to, c.t1, 'Unit ' + u.id + ' has eyes on the car near <b>' + (A.nm[c.to] || 'a side road') + '</b>.'); break; } } }
+  if (c.to >= 0 && S.t - S.lastSeen > 6) { const cp = carPos(); for (const u of S.units) if (u.state === 'moving') { const p = along(u.path, u.times, S.t); if (Math.hypot(p[0] - cp[0], p[1] - cp[1]) < 90) { S.lastSeen = S.t; sighting(...(c.turned ? [c.to, c.t1] : [c.from, c.t0]), 'Unit ' + u.id + ' has eyes on the car near <b>' + (A.nm[c.to] || 'a side road') + '</b>.'); break; } } }
   if (!ended && S.zone.openNow === 0 && S.t > 0) return finish('sealed');
 }
-function heli() { if (ended || S.heli || !S.started) return; S.heli = true; const c = S.car; S.fix = [-1, -Infinity]; sighting(c.to >= 0 ? c.to : c.at, c.to >= 0 ? c.t1 : S.t, 'Helicopter has the car near <b>' + (A.nm[c.to >= 0 ? c.to : c.at] || 'a side road') + '</b>. It cannot stay.'); ui(); }
+function heli() { if (ended || S.heli || !S.started) return; S.heli = true; const c = S.car; S.fix = [-1, -Infinity]; sighting(...(c.to < 0 ? [c.at, S.t] : c.turned ? [c.to, c.t1] : [c.from, c.t0]), 'Helicopter has the car near <b>' + (A.nm[c.to >= 0 ? c.to : c.at] || 'a side road') + '</b>. It cannot stay.'); ui(); }
 function finish(how) { ended = true; running = false; S.how = how; S.dirty = true;
-  const used = S.units.filter(u => u.state !== 'idle').length, open = S.zone.openNow; S.used = used;
-  let stars = how === 'escaped' ? 0 : used <= A.par ? 3 : used <= A.par + 2 ? 2 : 1; if (how === 'caught' && open > 0) stars = Math.min(stars, 2);
+  const used = S.units.filter(u => u.state !== 'idle').length, open = S.zone.open; S.used = used;
+  let got = how === 'escaped' ? 0 : used <= A.par ? 3 : used <= A.par + 2 ? 2 : 1; if (how === 'caught' && open > 0) got = 1;
   const where = A.nm[S.car.to >= 0 ? S.car.to : S.car.at] || 'a side road', head = { caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' }[how];
-  const body = how === 'caught' ? 'The car ran into your roadblock on ' + where + '.' + (open ? ' ' + open + (open === 1 ? ' way out was' : ' ways out were') + ' still open, so that was partly luck: two stars at most.' : '') : how === 'sealed' ? 'Every way out is closed. Units are moving in.' : 'The car left the area on ' + where + '.';
-  if (stars) { try { const k = 'cordon.' + SC.id, old = +(localStorage.getItem(k) || 0); if (stars > old) localStorage.setItem(k, stars); } catch (e) {} }
+  const body = how === 'caught' ? 'The car ran into your roadblock on ' + where + '.' + (open ? ' ' + open + (open === 1 ? ' way out was' : ' ways out were') + ' still uncovered, so that was luck: one star.' : '') : how === 'sealed' ? 'Every way out is closed. Units are moving in.' : 'The car left the area on ' + where + '.';
+  if (got) { try { const k = 'cordon.' + SC.id, old = +(localStorage.getItem(k) || 0); if (got > old) localStorage.setItem(k, got); } catch (e) {} }
+  const i = SCEN.indexOf(SC), nextOk = got > 0 && i + 1 < SCEN.length && unlocked(SCEN[i + 1]); $('overbox').className = 'box';
   $('overbox').innerHTML = '<h2>' + head + '</h2><p>' + body + '</p><p>Time ' + fmt(S.t) + '. Units used: ' + used + ' of ' + A.units + '. Par is ' + A.par + (S.pauses ? '.' : '. No pauses.') + '</p>' +
-    (stars ? '<p style="font:400 40px/1 var(--display);color:var(--paint)">' + '★'.repeat(stars) + '<span style="color:var(--line)">' + '★'.repeat(3 - stars) + '</span></p>' : '') +
-    '<p class="sub">The dark line shows the route the car really took' + (SC.plan && how !== 'sealed' ? ', and the white rings show one set of blocks that seals this chase' : '') + '.</p><div class="ctl"><button class="big on" id="ob1">' + (stars === 3 ? 'Next chase' : 'Try again') + '</button><button id="ob2">Look around</button></div>';
-  $('over').style.display = 'grid'; const i = SCEN.indexOf(SC); $('ob1').onclick = () => newGame(stars === 3 ? (i + 1) % SCEN.length : i); $('ob2').onclick = () => { $('over').style.display = 'none'; };
-  ui(); tabs(); if (typeof flyTo === 'function' && (S.car.caughtAt || how === 'escaped')) flyTo(...(S.car.caughtAt || carPos()), 700);
+    (got ? '<p style="font:400 40px/1 var(--display);color:var(--paint)">' + '★'.repeat(got) + '<span style="color:var(--line)">' + '★'.repeat(3 - got) + '</span></p>' : '') +
+    '<p class="sub">The dark line shows the route the car really took' + (SC.plan && how !== 'sealed' ? ', and the white rings show one set of blocks that seals this chase' : '') + '.</p><div class="ctl"><button class="big on" id="ob1">' + (nextOk ? 'Next level' : 'Try again') + '</button><button id="ob2">' + (nextOk && got < 3 ? 'Try again' : 'Look around') + '</button></div><div class="ctl3" style="margin-top:6px"><button id="ob3">All levels</button><button id="ob4">Look around</button></div>';
+  $('over').style.display = 'grid'; $('ob1').onclick = () => newGame(nextOk ? i + 1 : i); $('ob2').onclick = () => { if (nextOk && got < 3) newGame(i); else $('over').style.display = 'none'; }; $('ob3').onclick = menu; $('ob4').onclick = () => { $('over').style.display = 'none'; };
+  ui(); tabs(); if (typeof flyTo === 'function') { if (S.car.caughtAt) flyTo(...S.car.caughtAt, 700); else if (how === 'escaped') flyTo(...A.nodes[A.start], 3200); }
 }
 function intro() { const head = SC.head ? 'It has a ' + SC.head + ' second head start.' : 'It has only just left.';
-  $('overbox').innerHTML = '<h2>' + SC.label + '</h2><p>A getaway car has left the red marker. ' + head + ' You cannot see it. The red on the roads is everywhere it could be.</p><ol><li><b>Goal:</b> bring "ways out open" down to zero. Each red tag on the edge is a way out, with the soonest the car could reach it.</li><li><b>Point at a junction</b> to see who would go, whether they beat the car there, and how many ways out it closes. Click to send them.</li><li><b>A roadblock closes the whole road</b> at that spot. The unit also radios whether the car already came through.</li><li><b>Cameras</b> (white) report the car if it passes, so quiet cameras shrink the red.</li></ol><p class="sub">' + (SC.live ? '<b>Live chase:</b> the clock starts when you take the call and cannot be paused. ' : 'The clock is stopped. Plan as long as you like, give orders, then press Start. ') + A.units + ' units; par is ' + A.par + '.</p><div class="ctl">' + (SC.live ? '<button class="big on" id="ob2">Take the call</button><button id="ob1" hidden></button>' : '<button class="big on" id="ob1">Plan</button><button id="ob2">Start now</button>') + '</div>';
+  $('overbox').innerHTML = '<h2>' + SC.label + '</h2><p>A getaway car has left the red marker. ' + head + ' You cannot see it. The red on the roads is everywhere it could be.</p>' + (SCEN.some(x => stars(x) > 0) ? '' : '<ol><li><b>Goal:</b> bring "ways out open" down to zero. The banner says how few roadblocks can still do it. Each red tag on the edge is a way out, with the soonest the car could reach it.</li><li><b>Point at a junction</b> to see who would go, whether they beat the car there, and how many ways out it closes. Click to send them.</li><li><b>A roadblock closes the whole road</b> at that spot. The unit also radios whether the car already came through.</li><li><b>Cameras</b> (white) report the car if it passes, so quiet cameras shrink the red.</li></ol>') + '<p class="sub">' + (SC.live ? '<b>Live chase:</b> the clock starts when you take the call and cannot be paused. ' : 'The clock is stopped. Plan as long as you like, give orders, then press Start. ') + A.units + ' units. The best answer here uses ' + A.par + ' roadblocks: match it for three stars.</p><div class="ctl">' + (SC.live ? '<button class="big on" id="ob2">Take the call</button><button id="ob1" hidden></button>' : '<button class="big on" id="ob1">Plan</button><button id="ob2">Start now</button>') + '</div>';
   $('over').style.display = 'grid'; $('ob1').onclick = () => { $('over').style.display = 'none'; }; $('ob2').onclick = () => { $('over').style.display = 'none'; toggle(true); }; }
 function toggle(on) { if (ended || !S) return; const was = running; if (SC.live && S.started && was && !(on ?? false)) { say('Live chase: no pausing.'); return; } running = on ?? !running; if (running) S.started = true; else if (was && S.started) S.pauses++; last = performance.now(); ui(); }
 function ui() { const z = S.zone; $('clock').textContent = fmt(S.t); $('esc').textContent = z.open ? fmt(z.esc - S.t) : 'none'; $('esc').className = 'v ' + (z.open ? 'alert' : 'ok'); $('open').textContent = z.open; $('open').className = 'v ' + (z.open ? 'alert' : 'ok');
   $('par').textContent = 'par ' + A.par; $('units').innerHTML = S.units.map(u => '<button class="u ' + u.state + (S.pick === u.id ? ' sel' : '') + '" data-u="' + u.id + '" title="Unit ' + u.id + ', ' + ({ idle: 'free', moving: 'driving: click to call back', posted: 'on a roadblock' })[u.state] + '">' + u.id + '</button>').join('');
-  $('go').textContent = running ? (SC.live ? 'Live' : 'Pause') : S.started ? 'Resume' : 'Start'; $('go').disabled = running && !!SC.live; $('heli').disabled = S.heli || !S.started || ended; $('heli').textContent = S.heli ? 'Helicopter used' : 'Helicopter sweep';
+  $('go').textContent = ended ? 'Results' : running ? (SC.live ? 'Live' : 'Pause') : S.started ? 'Resume' : 'Start'; $('go').disabled = !ended && running && !!SC.live; $('heli').disabled = S.heli || !S.started || ended; $('heli').textContent = S.heli ? 'Helicopter used' : 'Helicopter sweep';
   const moving = S.units.some(u => u.state === 'moving'); $('goal').className = z.open ? '' : 'ok';
-  $('goalb').textContent = ended ? ({ caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' })[S.how] : z.open ? z.open + (z.open === 1 ? ' way out open' : ' ways out open') : 'Every way out is covered';
-  $('goals').textContent = ended ? '' : z.open ? 'The car could be out in ' + fmt(z.esc - S.t) + (S.started ? '' : '. Clock stopped: plan, then press Start') : moving ? 'Hold on while your units get into place' : 'Closing in'; }
+  $('goalb').textContent = ended ? ({ caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' })[S.how] : z.open ? (z.need > 0 ? z.need + (z.need === 1 ? ' more roadblock seals it' : ' more roadblocks seal it') : z.open + (z.open === 1 ? ' way out open' : ' ways out open')) : 'Every way out is covered';
+  $('goals').textContent = ended ? '' : z.open ? (z.need > 0 ? z.open + ' ways out open. ' : '') + 'Soonest: ' + (A.nm[z.exits[0][1]] || 'a side road') + ' in ' + fmt(z.esc - S.t) + (z.need < 0 ? '. Too open to seal now: block its likely road' : '') + (S.started ? '' : '. Clock stopped') : moving ? 'Hold on while your units get into place' : 'Closing in'; }
 $('units').onclick = e => { const b = e.target.closest('[data-u]'); if (!b || !S) return; const u = S.units.find(x => x.id === +b.dataset.u); if (u.state === 'moving') recall(u); else if (u.state === 'idle') { S.pick = S.pick === u.id ? 0 : u.id; hoverInfo = null; ui(); } };
-function tabs() { $('tabs').innerHTML = ''; SCEN.forEach((sc, i) => { const b = document.createElement('button'); let st = 0; try { st = +(localStorage.getItem('cordon.' + sc.id) || 0); } catch (e) {} b.className = (sc === SC ? 'on' : '') + (st ? ' done' : ''); b.innerHTML = sc.short + '<small>' + sc.tier + (st ? ' ' + st + '/3' : '') + '</small>'; b.onclick = () => newGame(i); $('tabs').append(b); }); }
-async function newGame(i) {
-  ended = false; running = false; SC = SCEN[i]; A = ARENAS[SC.a]; prepare(A); A.start = SC.start; A.units = SC.units; A.par = SC.par; tabs();
-  const jit = new Float64Array(A.w.length); for (let k = 0; k < jit.length; k++) jit[k] = A.w[k] * (0.82 + Math.random() * 0.36);
+const stars = sc => { try { return +(localStorage.getItem('cordon.' + sc.id) || 0); } catch (e) { return 0; } };
+const districts = () => [...new Set(SCEN.map(x => x.a))];
+const distOpen = d => { const ds = districts(); return d <= 0 || SCEN.filter(x => x.a === ds[d - 1]).reduce((t, x) => t + stars(x), 0) >= 4; };
+const unlocked = sc => distOpen(districts().indexOf(sc.a));
+function tabs() { const i = SCEN.indexOf(SC); $('lvlk').textContent = 'Level ' + (i + 1) + ' of ' + SCEN.length; $('lvlt').textContent = SC.tier; $('lvln').textContent = SC.label; $('lvlnext').disabled = i + 1 >= SCEN.length || !unlocked(SCEN[i + 1]); }
+// the title and level screen
+function menu() { if (running && S && !ended) { if (SC.live) { say('Live chase: finish it first.'); return; } toggle(false); } const ds = districts(), total = SCEN.reduce((t, x) => t + stars(x), 0), box = $('overbox'); box.className = 'box wide';
+  let h = '<h2>Cordon</h2><p>A getaway car is loose on the real roads of Orange County. Close every way out before it reaches one.</p><p class="sub">' + SCEN.length + ' chases in ' + ds.length + ' districts. You have ' + total + ' of ' + SCEN.length * 3 + ' stars. Three stars means sealing the area with no more roadblocks than the best possible answer.</p>';
+  ds.forEach((a, d) => { const open = distOpen(d); h += '<div class="dist"><h3>' + ARENAS[a].label + (open ? '' : '<small>Locked. Earn 4 stars in ' + ARENAS[ds[d - 1]].label + '.</small>') + '</h3><div class="lv">' +
+    SCEN.filter(x => x.a === a).map(x => { const k = SCEN.indexOf(x), st = stars(x); return '<button data-l="' + k + '"' + (open ? '' : ' disabled') + (x === SC ? ' class="cur"' : '') + '><b>' + (k + 1) + '</b>' + x.short + '<small>' + x.tier + ', par ' + x.par + '</small><span class="st">' + '★'.repeat(st) + '<i>' + '★'.repeat(3 - st) + '</i></span></button>'; }).join('') + '</div></div>'; });
+  box.innerHTML = h; $('over').style.display = 'grid'; box.onclick = e => { const b = e.target.closest('[data-l]'); if (!b || b.disabled) return; box.onclick = null; newGame(+b.dataset.l); }; }
+$('lvls').onclick = menu; $('lvlnext').onclick = () => { const i = SCEN.indexOf(SC); if (i + 1 < SCEN.length && !(running && SC.live)) newGame(i + 1); };
+async function newGame(i, toMenu) {
+  $('overbox').className = 'box'; $('overbox').onclick = null; ended = false; running = false; SC = SCEN[i]; A = ARENAS[SC.a]; prepare(A); A.start = SC.start; A.units = SC.units; A.par = SC.par; tabs();
+  levelCams(A, A.start); const rf = A.names.map(() => 0.6 + Math.random() * 0.9), jit = new Float64Array(A.w.length); for (let k = 0; k < jit.length; k++) jit[k] = A.w[k] * (A.names[A.edges[k][3]] ? rf[A.edges[k][3]] : 1) * (0.88 + Math.random() * 0.24);
   S = { t: 0, jit, closed: new Map(), pending: new Map(), blocks: [], units: [], fix: [A.start, -SC.head], used: 0, breach: 0, pauses: 0, pick: 0, lastSeen: -99, started: false, heli: false, dirty: true, zone: null,
     car: { at: A.start, from: A.start, to: -1, e: -1, t0: 0, t1: 0, tArr: -SC.head, path: [], pe: [], i: 0, trail: [A.start], trailT: [-SC.head] } };
-  for (let k = 0; k < A.units; k++) { const homes = patrol(A, A.units); S.units.push({ id: k + 1, home: homes[k], state: 'idle', target: -1 }); }
+  // patrol cars that have no road to the scene (across the water, say) sit this chase out
+  { const homes = patrol(A, SC.units).filter(h => A.comp[h] === A.comp[A.start]); homes.forEach((h, k) => S.units.push({ id: k + 1, home: h, state: 'idle', target: -1 })); A.units = homes.length; }
   $('log').innerHTML = ''; planCar(); zone(); step(0); ui();
   if (typeof loadWorld === 'function') await loadWorld(A);
   if (typeof controls !== 'undefined' && controls && W.name) { fly = null; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); }
-  say('Robbery reported near <b>' + (A.nm[A.start] || 'the centre') + '</b>.'); intro();
+  say('Robbery reported near <b>' + (A.nm[A.start] || SC.short || 'a side road') + '</b>.'); if (toMenu) menu(); else intro();
 }
 // The solver used to grade chases and to show one sealing answer afterwards: the smallest set of junctions that cuts the
 // start off from every way out, choosing only junctions some free unit can reach before the car possibly could.

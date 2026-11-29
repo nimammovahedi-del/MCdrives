@@ -4,7 +4,7 @@ from collections import defaultdict
 g=json.load(open('irv/roads.json')); N=g['nodes']; E=g['edges']; names=g['names']
 P=json.load(open('irv/places.json'))
 MPH=[65,55,45,40,35,30,25,15]
-ARENAS=[('balboa',21360,38266),('woodbridge',29700,30490),('costamesa',21389,28926)]
+ARENAS=[('balboa',21360,38266),('woodbridge',29700,30490),('costamesa',21389,28926),('laguna',31400,45300),('spectrum',35217,33666),('turtlerock',29226,35389)]
 R=2300; HALF=2560
 def build(name,cx,cz,carf=1.0,unitf=1.4,nst=4):
     ids={}; nodes=[]
@@ -84,6 +84,6 @@ if __name__=='__main__':
         out[a[0]]=d
 def export():
     out=[]
-    for (a,units,label) in zip(ARENAS,(6,9,13),('Newport Harbor','Woodbridge, Irvine','Costa Mesa')):
+    for (a,units,label) in zip(ARENAS,(6,9,13,8,8,8),('Newport Harbor','Woodbridge, Irvine','Costa Mesa','Laguna Beach','Irvine Spectrum','Turtle Rock, Irvine')):
         d=build(*a,carf=0.8,unitf=1.6); d['units']=units; d['label']=label; out.append(d)
     json.dump(out,open('arenas.json','w'),separators=(',',':'))

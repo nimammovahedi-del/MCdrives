@@ -6,11 +6,11 @@ const N = __dirname + '/npm/node_modules/three/';
   await p.route('**/three.min.js', r => r.fulfill({ body: fs.readFileSync(N + 'build/three.min.js'), contentType: 'text/javascript' }));
   await p.route('**/OrbitControls.js', r => r.fulfill({ body: fs.readFileSync(N + 'examples/js/controls/OrbitControls.js'), contentType: 'text/javascript' }));
   await p.route('**/fonts.g*/**', r => r.abort());
-  await p.goto('http://localhost:8814/index.html'); await p.waitForFunction(() => S && W.name && document.getElementById('ob1'), null, { timeout: 90000 });
+  await p.goto('http://localhost:8814/index.html'); await p.waitForFunction(() => S && W.name, null, { timeout: 90000 });
   const all = [];
-  for (let a = 0; a < 3; a++) {
+  for (let a = 5; a < 6; a++) {
     const starts = await p.evaluate(a => { A = ARENAS[a]; prepare(A); const out = [], taken = []; A.nodes.forEach((q, i) => { if (A.uadj[i].length < 6 || Math.hypot(q[0] - 2560, q[1] - 2560) > 1000) return; if (taken.some(t => Math.hypot(t[0] - q[0], t[1] - q[1]) < 330)) return; taken.push(q); out.push(i); }); return out.slice(0, 18); }, a);
-    for (const start of starts.slice(0, 16)) for (const [head, U] of [[0, 10], [25, 10]]) {
+    for (const start of starts.slice(0, 18)) for (const [head, U] of [[0, 10], [25, 10]]) {
       const r = await p.evaluate(async ({ a, start, head, U }) => {
         // set up a chase without touching the 3D world
         const setup = () => { ended = false; running = false; A = ARENAS[a]; prepare(A); A.start = start; A.units = U; A.par = 0; SC = { id: 'g', a, start, head, units: U, par: 0, label: '', short: '', tier: '' };
@@ -26,5 +26,5 @@ const N = __dirname + '/npm/node_modules/three/';
       all.push(r); console.log(JSON.stringify(r));
     }
   }
-  fs.writeFileSync(__dirname + '/grades2.json', JSON.stringify(all)); await b.close();
+  fs.writeFileSync(__dirname + '/grades3.json', JSON.stringify(all)); await b.close();
 })();

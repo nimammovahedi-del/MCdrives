@@ -8,11 +8,13 @@ const groundY = (x, z, deck) => { const d = lodAt(deck ? W.drvhi : W.drv, x, z) 
 const outside = (x, z) => Math.hypot(x - C, z - C) > A.R;
 // drivable roads painted into a canvas, so the world itself shows which pavement is a road and which is only a path
 function roadMask(size, ox, oz, scale) { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.setTransform(scale, 0, 0, scale, -ox * scale, -oz * scale); x.lineCap = 'round';
-  for (const [g, w, col] of [[7, 5, '#800000'], [5, 8, '#ff0000'], [2, 11, '#ff0000'], [0, 14, '#ff0000']]) { x.beginPath(); for (const e of A.edges) { const c2 = e[2]; if (g === 7 ? c2 !== 7 : g === 5 ? (c2 < 5 || c2 > 6) : g === 2 ? (c2 < 2 || c2 > 4) : c2 > 1) continue; const p = A.nodes[e[0]], q = A.nodes[e[1]];
-      if (Math.max(p[0], q[0]) < ox - 20 || Math.min(p[0], q[0]) > ox + size / scale + 20 || Math.max(p[1], q[1]) < oz - 20 || Math.min(p[1], q[1]) > oz + size / scale + 20) continue; x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } x.strokeStyle = col; x.lineWidth = w; x.stroke(); }
+  const inView = (p, q) => !(Math.max(p[0], q[0]) < ox - 20 || Math.min(p[0], q[0]) > ox + size / scale + 20 || Math.max(p[1], q[1]) < oz - 20 || Math.min(p[1], q[1]) > oz + size / scale + 20);
+  for (const [lo, hi, w] of [[7, 7, 6.5], [5, 6, 8.5], [2, 4, 11], [0, 1, 14]]) { x.beginPath(); for (const e of A.edges) { if (e[2] < lo || e[2] > hi) continue; const p = A.nodes[e[0]], q = A.nodes[e[1]]; if (!inView(p, q)) continue; x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } x.strokeStyle = '#ff0000'; x.lineWidth = w; x.stroke(); }
+  // close up, side streets get a dashed white centre line so they read as streets and not as footpaths
+  if (scale === 1) { x.globalCompositeOperation = 'lighter'; x.lineCap = 'butt'; x.setLineDash([3, 5]); x.beginPath(); for (const e of A.edges) { if (e[2] < 5) continue; const p = A.nodes[e[0]], q = A.nodes[e[1]]; if (!inView(p, q) || Math.hypot(p[0] - q[0], p[1] - q[1]) < 6) continue; x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } x.strokeStyle = '#00ff00'; x.lineWidth = 1.3; x.stroke(); }
   return x.getImageData(0, 0, size, size).data; }
-const ROAD = [52, 55, 62], LANE = [84, 86, 90];
-function paintRoad(d, k, m) { const r = d[k], g = d[k + 1], b = d[k + 2]; if (m < 100 || Math.abs(r - g) > 16 || Math.abs(g - b) > 20 || r < 50 || r > 215) return; const c = m > 200 ? ROAD : LANE; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; }
+const ROAD = [50, 53, 60], DASH = [226, 226, 218];
+function paintRoad(d, k, m, g) { const r = d[k], gg = d[k + 1], b = d[k + 2]; if (m < 110 || Math.abs(r - gg) > 18 || Math.abs(gg - b) > 22 || r < 40 || r > 225) return; const c = g > 110 ? DASH : ROAD; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; }
 async function loadWorld(a) {
   if (W.name === a.name) { rebuildStatic(); return; }
   $('overbox').innerHTML = '<h2>Loading ' + a.label + '</h2><p>Building the real world from the map data.</p>'; $('over').style.display = 'grid'; await new Promise(r => setTimeout(r, 30));
@@ -24,7 +26,7 @@ async function loadWorld(a) {
   // 8 m blocks for the far distance: the second tallest of each four 4 m blocks, so single trees do not become towers
   W.H8 = new Uint8Array(640 * 640); for (let j = 0; j < 640; j++) for (let i = 0; i < 640; i++) { const k = j * 2 * 1280 + i * 2, v = [W.lodH[k], W.lodH[k + 1], W.lodH[k + 1280], W.lodH[k + 1281]].sort((x, y) => y - x); W.H8[j * 640 + i] = v[1]; }
   const mask = roadMask(1280, 0, 0, 0.25), H = W.lodH;
-  for (let k = 0; k < 1280 * 1280; k++) { const dv = W.drv[k]; if (mask[k * 4] && dv && Math.abs(H[k] - dv + 1) <= 3) paintRoad(top.d, k * 4, mask[k * 4]); }
+  for (let k = 0; k < 1280 * 1280; k++) { const dv = W.drv[k]; if (mask[k * 4] && dv && Math.abs(H[k] - dv + 1) <= 3) paintRoad(top.d, k * 4, mask[k * 4], 0); }
   const cv = document.createElement('canvas'); cv.width = cv.height = 1280; cv.getContext('2d').putImageData(new ImageData(top.d, 1280, 1280), 0, 0);
   if (W.tex) W.tex.dispose(); const tex = W.tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8; tex.flipY = false; blockMat.uniforms.map.value = tex; blockMat.uniforms.uR.value = a.R;
   for (let tj = 0; tj < 10; tj++) for (let ti = 0; ti < 10; ti++) { const m8 = buildBlocks(ti, tj, 8); worldGroup.add(m8); W.blocks.set(ti + '_' + tj, { ti, tj, m8, m4: null, used: 0 }); }
@@ -41,7 +43,7 @@ function buildBlocks(ti, tj, step) { const n = 512 / step, G = step === 4 ? W.lo
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ti * 512 + 256, 100, tj * 512 + 256), 480); const m = new THREE.Mesh(g, blockMat); m.userData.quads = idx.length / 6; return m; }
 // one detail tile: every 1 m column of the real world, as blocks
 function buildDetail(p, ti, tj) { const n = 512, d = p.d, pos = [], col = [], idx = [], Hh = new Uint8Array(n * n); for (let k = 0; k < n * n; k++) Hh[k] = d[(n * n + k) * 4];
-  { const mask = roadMask(n, ti * n, tj * n, 1); for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const k = z * n + x, m = mask[k * 4]; if (!m) continue; const lo = lodAt(W.drv, ti * n + x, tj * n + z), hi = lodAt(W.drvhi, ti * n + x, tj * n + z); if ((lo && Math.abs(Hh[k] - lo + 1) <= 2) || (hi && Math.abs(Hh[k] - hi + 1) <= 2)) paintRoad(d, k * 4, m); } }
+  { const mask = roadMask(n, ti * n, tj * n, 1); for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const k = z * n + x, m = mask[k * 4]; if (!m) continue; const lo = lodAt(W.drv, ti * n + x, tj * n + z), hi = lodAt(W.drvhi, ti * n + x, tj * n + z); if ((lo && Math.abs(Hh[k] - lo + 1) <= 2) || (hi && Math.abs(Hh[k] - hi + 1) <= 2)) paintRoad(d, k * 4, m, mask[k * 4 + 1]); } }
   const quad = (a, b, c, e, r, g, bl, f) => { const k = pos.length / 3; pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], e[0], e[1], e[2]); for (let i = 0; i < 4; i++) col.push(r * f, g * f, bl * f); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
   const ox = ti * n, oz = tj * n, dark = new Float32Array(n * n); for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) dark[z * n + x] = outside(ox + x, oz + z) ? 0.5 : 1;
   for (let z = 0; z < n; z++) { let x = 0; while (x < n) { const k = z * n + x, h = Hh[k], i = k * 4; let e = x + 1; while (e < n && Hh[z * n + e] === h && d[(z * n + e) * 4] === d[i] && d[(z * n + e) * 4 + 1] === d[i + 1] && d[(z * n + e) * 4 + 2] === d[i + 2] && dark[z * n + e] === dark[k]) e++;

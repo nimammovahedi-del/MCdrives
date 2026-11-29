@@ -40,7 +40,7 @@ button.big { font: 400 26px/1 var(--display); padding: 10px; letter-spacing: 1px
 #units { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; margin-top: 8px; }
 .u { height: 30px; display: grid; place-items: center; font: 400 18px var(--display); border: 2px solid var(--unit); color: var(--unit); background: none; padding: 0; }
 .u.moving { background: var(--unit); color: #fff; } .u.posted { background: var(--paint); border-color: var(--paint); color: #1b1b1b; } .u.sel { outline: 3px solid #fff; }
-#log { font-size: 13px; color: var(--dim); display: flex; flex-direction: column; gap: 4px; height: 132px; overflow: hidden; }
+#log { font-size: 13px; color: var(--dim); display: flex; flex-direction: column; gap: 4px; height: 132px; overflow-y: auto; }
 #log b { color: var(--ink); font-weight: 600; }
 .ctl { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; } .ctl3 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--dim); cursor: pointer; }
@@ -61,6 +61,13 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color
 #over .box { background: var(--asphalt); border: 4px solid var(--paint); padding: 20px 24px; max-width: 500px; }
 #over h2 { font: 400 42px/1 var(--display); margin: 0 0 8px; color: var(--paint); text-wrap: balance; }
 #over p, #over li { margin: 6px 0; } #over ol { padding-left: 20px; margin: 8px 0 12px; }
+#lvln { font: 400 26px/1.05 var(--display); margin-top: 2px; }
+#over .box.wide { max-width: 900px; width: 94%; max-height: 94%; overflow-y: auto; }
+#over .box.wide h2 { font-size: 52px; margin-bottom: 0; } #over .box.wide { padding: 14px 22px; }
+.dist { margin-top: 8px; } .dist h3 { font: 400 26px/1 var(--display); margin: 0 0 6px; letter-spacing: .5px; } .dist h3 small { font: 400 12px var(--body); color: var(--dim); margin-left: 8px; }
+.lv { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.lv button { text-align: left; padding: 5px 8px; line-height: 1.2; } .lv button b { font: 400 20px/1 var(--display); color: var(--paint); margin-right: 4px; } .lv button small { display: block; font-weight: 400; color: var(--dim); }
+.lv .st { color: var(--paint); letter-spacing: 1px; } .lv .st i { color: var(--line); font-style: normal; } .lv button.cur { border-color: var(--paint); }
 #legend { position: absolute; right: 12px; bottom: 12px; background: rgba(35,38,43,.92); border: 2px solid var(--line); padding: 7px 10px; font-size: 12px; display: grid; gap: 3px; z-index: 2; }
 #legend i { display: inline-block; width: 22px; height: 6px; margin-right: 6px; vertical-align: middle; }
 #busy { position: absolute; right: 12px; top: 12px; background: rgba(35,38,43,.92); border: 2px solid var(--line); padding: 4px 10px; font-size: 12px; z-index: 2; display: none; }
@@ -86,7 +93,7 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color
 </div>
 <aside id="panel">
   <div><h1>Cordon</h1><div class="sub">Close every way out before the getaway car reaches one. Real roads of Orange County.</div></div>
-  <div class="tabs" id="tabs"></div>
+  <div class="card" id="lvlcard"><div class="row"><span class="k" id="lvlk">Level</span><span class="k" id="lvlt"></span></div><div id="lvln"></div><div class="ctl3" style="margin-top:8px"><button id="lvls">All levels</button><button id="lvlnext">Next level</button></div></div>
   <div class="card">
     <div class="row"><span class="k">Ways out open</span><span class="v alert" id="open">0</span></div>
     <div class="row"><span class="k">Soonest escape</span><span class="v alert" id="esc">0:00</span></div>
