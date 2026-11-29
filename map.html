@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1c1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Map Craft</title>
 <meta name="description" content="Drive Orange County, one block at a time. A blocky 3D map of 11 Orange County cities, free in your browser.">
 <meta property="og:type" content="website">
@@ -502,7 +506,7 @@ async function startTrip(toNode, name, vias = []) {
     if (abs < 35 && !changed) continue;
     if (abs < 20 && adj[r.nodes[k]].length <= 2) continue;
     const kind = abs > 150 ? 'uturn' : abs > 50 ? (ang > 0 ? 'right' : 'left') : abs > 20 ? (ang > 0 ? 'slight right' : 'slight left') : 'straight';
-    steps.push({ at: cum[k], kind, name: G.names[r.edges[k].nm] || 'the road ahead', point: pts[k], out: b.clone().normalize() });
+    steps.push({ at: cum[k], kind, name: G.names[r.edges[k].nm] || 'Unnamed road', point: pts[k], out: b.clone().normalize() });
   }
   const stops = vias.map((v, i) => ({ ...v, k: viaAt[i], at: cum[viaAt[i]] }));
   for (const v of stops) if (v.k > 0 && v.k < pts.length - 1) steps.push({ at: v.at, kind: 'stop', name: v.name, point: pts[v.k], out: pts[v.k + 1].clone().sub(pts[v.k]).normalize() });
@@ -1272,6 +1276,8 @@ function frame(now = performance.now()) {
   else if (++stillFrames % 30 === 0) { renderer.render(scene, rc); }  // keep the clock and HUD honest about once a second
 }
 addEventListener('resize', () => applyLayout());
+// iOS Safari ignores user-scalable=no: stop its own page pinch-zoom, so two fingers on the HUD never zoom the whole app
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
 const startAt = hallDest ?? dests.find(d => d.name === 'Entertainment Way') ?? dests[0];
 const parkedAt = hallDest ? 'Irvine City Hall' : startAt ? roadName(startAt.name) : '';
 if (startAt) curNode = startAt.node;

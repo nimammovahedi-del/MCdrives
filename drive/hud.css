@@ -114,7 +114,7 @@ body.L-phone #card { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-
 body.L-phone #bar { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
 body.L-phone #menuBtn { right: 8px; top: calc(8px + env(safe-area-inset-top)); display: none; }
 body.L-phone #bar .btn.menu { display: flex; }
-body.L-phone #bar .btn { width: calc(54 * var(--u)); font-size: calc(14 * var(--u)); } body.L-phone #bar .eta { font-size: calc(30 * var(--u)); } body.L-phone #bar .speed { width: calc(72 * var(--u)); }
+body.L-phone #bar .btn { width: calc(54 * var(--u)); font-size: max(13px, calc(14 * var(--u))); } body.L-phone #bar .eta { font-size: calc(30 * var(--u)); } body.L-phone #bar .speed { width: calc(72 * var(--u)); }
 body.L-phone #ui { left: 8px; right: 8px; top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); max-width: none; }
 body.L-phone #credit { display: none; }
 /* phone landscape: card and bar stacked in a left column, map gets the right side */
@@ -124,8 +124,8 @@ body.L-phoneland #card .arrow { width: calc(76 * var(--u)); height: calc(76 * va
 body.L-phoneland #bar { left: calc(8px + env(safe-area-inset-left)); bottom: 8px; width: calc(330 * var(--u)); }
 body.L-phoneland #bar .speed { width: calc(70 * var(--u)); } body.L-phoneland #bar .eta { font-size: calc(28 * var(--u)); }
 body.L-phoneland #menuBtn { right: calc(8px + env(safe-area-inset-right)); top: 8px; } body.L-phoneland #bar .btn.menu { display: none; }
-body.L-phoneland #bar .btn { width: calc(56 * var(--u)); }
-body.L-phoneland #ui { left: 350px; top: 8px; bottom: auto; max-width: 320px; }
+body.L-phoneland #bar .btn { width: calc(56 * var(--u)); font-size: max(13px, calc(15 * var(--u))); }
+body.L-phoneland #ui { left: calc(350px + env(safe-area-inset-left)); top: 8px; bottom: auto; max-width: 320px; }
 body.L-phoneland #credit { display: none; }
 /* desktop demo: card top-left, bar bottom-centre, controls drawer top-right */
 body.L-desktop { --big: calc(52px * var(--s)); --name: calc(28px * var(--s)); --small: calc(19px * var(--s)); }
@@ -175,7 +175,7 @@ body.L-car #mapBtns { right: 8px; top: 66px; } body.L-car #mapBtns .mb { width: 
 #recenter.show { display: flex; }
 body.L-phone #recenter { left: 10px; bottom: calc(118px + env(safe-area-inset-bottom)); }
 body.L-phone.mapmode #recenter, body.L-phone.no-bar #recenter { bottom: calc(20px + env(safe-area-inset-bottom)); }
-body.L-phoneland #recenter { right: 74px; bottom: 10px; } body.L-desktop #recenter { left: 50%; transform: translateX(-50%); bottom: 120px; }
+body.L-phoneland #recenter { right: calc(74px + env(safe-area-inset-right)); bottom: 10px; } body.L-desktop #recenter { left: 50%; transform: translateX(-50%); bottom: 120px; }
 body.L-car #recenter { right: 64px; bottom: 8px; }
 /* the menu button stays for wide layouts; on a phone the trip bar and the where-to pill carry it */
 body.L-phone #menuBtn { display: none !important; }
@@ -189,7 +189,7 @@ body.L-desktop #menuBtn { right: 16px; top: 16px; width: 52px; height: 52px; }
 #whereTo .wt-t { display: flex; flex-direction: column; } #whereTo .wt-t b { font-size: 21px; } #whereTo .wt-t small { font-size: 14px; opacity: .75; }
 #whereTo .wt-menu { border-width: 2px; }
 body.L-phone #whereTo { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); }
-body.L-phoneland #whereTo, body.L-car #whereTo { left: 8px; top: 8px; width: 340px; }
+body.L-phoneland #whereTo, body.L-car #whereTo { left: calc(8px + env(safe-area-inset-left)); top: 8px; width: 340px; }
 body.L-desktop #whereTo { left: 16px; top: 16px; width: 420px; }
 body.ui-stone:not(.night) #whereTo .wt-go { background: rgba(0,0,0,.06); border-color: rgba(0,0,0,.2); }
 
@@ -226,7 +226,8 @@ body.ui-stone:not(.night) .tile { background: rgba(0,0,0,.06); border-color: rgb
 #search.open { display: flex; }
 body.L-phone #search { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); }
 body:not(.L-phone) #search { left: 16px; top: 16px; width: 420px; }
-body.L-phoneland #search, body.L-car #search { left: 8px; top: 8px; width: 360px; max-height: 92%; }
+body.L-phoneland #search, body.L-car #search { left: calc(8px + env(safe-area-inset-left)); top: 8px; width: 360px; max-height: 92%; }
+body.L-phone.searching #mapBtns { visibility: hidden; }   /* the button column showed through the results list */
 .se-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; }
 .se-row input { flex: 1; min-width: 0; height: 48px; font: 600 19px var(--f-text); color: var(--ink); background: transparent; border: 0; outline: none; }
 .se-row input::placeholder { color: var(--ink); opacity: .55; }
@@ -268,7 +269,7 @@ body:not(.L-phone) #mapCtl { left: 24px; top: 50%; transform: translateY(-50%); 
 #minimap canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
 body.L-phone #minimap { left: 10px; bottom: calc(118px + env(safe-area-inset-bottom)); width: 112px; height: 112px; }
 body.L-phone.no-bar #minimap { bottom: calc(20px + env(safe-area-inset-bottom)); }
-body.L-phoneland #minimap { right: 74px; top: 8px; width: 110px; height: 110px; }
+body.L-phoneland #minimap { right: calc(74px + env(safe-area-inset-right)); top: 8px; width: 110px; height: 110px; }
 body.L-desktop #minimap { left: 16px; bottom: 28px; width: 180px; height: 180px; }
 body.L-car #minimap { display: none !important; }
 body.chip-open #minimap { display: none !important; }
@@ -280,7 +281,7 @@ body.L-phone #recenter { left: 50%; transform: translateX(-50%); }
 #dirs.open { display: flex; }
 body.L-phone #dirs { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); }
 body:not(.L-phone) #dirs { left: 16px; top: 16px; width: 420px; }
-body.L-phoneland #dirs, body.L-car #dirs { left: 8px; top: 8px; width: 360px; max-height: 92%; overflow-y: auto; }
+body.L-phoneland #dirs, body.L-car #dirs { left: calc(8px + env(safe-area-inset-left)); top: 8px; width: 360px; max-height: 92%; overflow-y: auto; }
 .di-head { display: flex; align-items: center; padding-left: 4px; } .di-head b { flex: 1; font-size: 20px; } .di-head .mb { width: 44px; height: 44px; }
 .di-fields { display: flex; align-items: center; gap: 8px; } .di-boxes { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .di-box { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 12px; cursor: pointer; text-align: left; color: var(--ink);
@@ -354,7 +355,12 @@ body.dirs-route #recenter, body.dirs-route #menuBtn { display: none !important; 
 #gpsBox.slim .gb-spd, #gpsBox.slim .gb-road { display: none; }
 body.L-phone #gpsBox { left: 8px; right: 8px; max-width: none; top: calc(96px + env(safe-area-inset-top)); }
 body.L-phone #gpsBox.slim { bottom: calc(118px + env(safe-area-inset-bottom)); }
-body.L-phoneland #gpsBox, body.L-car #gpsBox { left: 8px; top: 88px; width: 340px; }
+body.L-phoneland #gpsBox, body.L-car #gpsBox { left: calc(8px + env(safe-area-inset-left)); top: 88px; width: 340px; }
 body.L-desktop #gpsBox { left: 16px; top: 104px; width: 420px; }
 body.L-desktop #gpsBox.slim { bottom: 120px; }
 body.mapmode #gpsBox { display: none !important; }
+
+/* phones: the page never bounces, a long press on the HUD does not select text, taps fire at once (no double-tap zoom) */
+html, body { overscroll-behavior: none; touch-action: manipulation; }
+body.L-phone, body.L-phoneland { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.L-phone input, body.L-phoneland input { -webkit-user-select: text; user-select: text; }

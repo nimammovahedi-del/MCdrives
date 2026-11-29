@@ -335,3 +335,23 @@ footer nav { display: flex; gap: 8px 22px; flex-wrap: wrap; } footer a { text-de
 .cmp.fx { margin-top: 0; aspect-ratio: 636 / 372; border-bottom: 0; }
 @media (max-width: 960px) { .audit { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .funnel li { grid-template-columns: 74px 1fr; gap: 12px; padding: 12px 14px; } .funnel li > b { font-size: 34px; } .funnel li.ok > b { font-size: 26px; } .funnel li:not(:last-child):after { left: 32px; } .cmp.fx { aspect-ratio: 636 / 372; } .cities b { font-size: 20px; } }
+
+/* ---------- phones: menu for the page links, bigger tap targets, level tabs that fit */
+.nav .mb, .nav a.m-only { display: none; }
+@media (max-width: 640px) {
+  .nav .mb { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -6px; padding: 0; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .nav .mb svg { width: 20px; height: 20px; image-rendering: pixelated; }
+  .nav .mb .x { display: none; } .nav.menu-open .mb .x { display: block; } .nav.menu-open .mb .o { display: none; }
+  .nav .wrap { position: relative; gap: 8px; }
+  .nav.menu-open .wrap > a.l { display: flex; }
+  .nav .wrap > a.l { position: absolute; left: 0; right: 0; align-items: center; height: 52px; padding: 0 18px; background: var(--card); color: var(--ink); font-size: 16px;
+    border-bottom: 1px solid var(--line); box-shadow: none; }
+  .nav .wrap > a.l:nth-of-type(2) { top: 58px; } .nav .wrap > a.l:nth-of-type(3) { top: 110px; } .nav .wrap > a.l:nth-of-type(4) { top: 162px; } .nav .wrap > a.l:nth-of-type(5) { top: 214px; box-shadow: 0 4px 0 var(--lip); }
+  .nav .wrap > a.l.on { box-shadow: inset 4px 0 0 var(--ac); padding: 0 18px; }
+  .nav .btn.sm { height: 40px; }
+  footer nav { gap: 0 22px; } footer nav a { display: inline-block; padding: 10px 0; }
+  .lvbar { display: grid; grid-template-columns: repeat(4, 1fr); overflow: visible; }
+  .lvb { flex-direction: column; gap: 6px; padding: 12px 4px 10px; text-align: center; min-width: 0; }
+  .lvb b { font-size: 14px; }
+  .pin:after { content: ''; position: absolute; inset: -11px; }
+}
