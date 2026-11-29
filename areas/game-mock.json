@@ -40,6 +40,27 @@
    "z": 28926,
    "size": 5120,
    "radius": 2300
+  },
+  {
+   "name": "laguna",
+   "x": 31400,
+   "z": 45300,
+   "size": 5120,
+   "radius": 2300
+  },
+  {
+   "name": "spectrum",
+   "x": 35217,
+   "z": 33666,
+   "size": 5120,
+   "radius": 2300
+  },
+  {
+   "name": "turtlerock",
+   "x": 29226,
+   "z": 35389,
+   "size": 5120,
+   "radius": 2300
   }
  ]
 }
