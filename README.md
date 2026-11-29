@@ -118,6 +118,13 @@ writes `osm_enriched.json` and `enrich.json` (counts and which sources answered)
 and the bake reads the enriched file with `--file`. Any failure falls back to the plain bake. Off
 unless set; `areas/irvine-enrich.json` is the city with it on, for trying one chunk.
 
+`"newer"` in that list (never implied by `true`) is for neighbourhoods built after the laser scan
+under them (central Irvine reads a scan of December 2011): `tools/dataage.py` reads the same survey
+Arnis picks, and the buildings it finds on bare scan ground, in clusters it calls likely newer, get
+`building:levels` from OSM, else Overture, else 2 for houses and 3 for apartments; a mapped `height`
+under 2.5 m there (an import measured off that same scan) is dropped. Chunks without such a cluster,
+and every building the scan does show, are baked as before. Needs `laspy[lazrs]`.
+
 ## Credits
 
 Map data © OpenStreetMap contributors (ODbL). Buildings from Overture Maps. Elevation and LiDAR
