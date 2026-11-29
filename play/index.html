@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>OC Lockdown</title>
 <meta name="description" content="A roadblock strategy game on the real streets of Orange County, rebuilt in blocks. 33 chases in 6 districts. Free, in your browser.">
 <meta property="og:type" content="website">
@@ -89,7 +89,35 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color
 #legend { position: absolute; right: 12px; bottom: 12px; background: rgba(35,38,43,.92); border: 2px solid var(--line); padding: 7px 10px; font-size: 12px; display: grid; gap: 3px; z-index: 2; }
 #legend i { display: inline-block; width: 22px; height: 6px; margin-right: 6px; vertical-align: middle; }
 #busy { position: absolute; right: 12px; top: 12px; background: rgba(35,38,43,.92); border: 2px solid var(--line); padding: 4px 10px; font-size: 12px; z-index: 2; display: none; }
-@media (max-width: 760px) { body { flex-direction: column; } #panel { width: auto; border-left: 0; border-top: 4px solid var(--paint); max-height: 45%; } }
+/* touch: a tapped junction shows this card; placing a roadblock is a second, deliberate tap */
+#pick { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; background: rgba(35,38,43,.97); border: 2px solid var(--paint); padding: 10px 12px; display: none; font-size: 14px; max-width: 430px; margin: 0 auto; }
+#pick .good { color: var(--ok); } #pick .bad { color: var(--alert); } #pick .warn { color: var(--paint); }
+#pick .ctl { margin-top: 8px; } #pick button { min-height: 46px; font-size: 15px; }
+#toast, #fab, #more { display: none; }
+body.touch #tip { display: none !important; }
+#gl, #map { touch-action: none; }
+/* phones: the world fills the screen, the essentials sit in a bar under it, the rest opens with More */
+@media (max-width: 760px), (max-height: 560px) and (pointer: coarse) {
+  html, body { height: 100dvh; } body { flex-direction: column; font-size: 14px; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #panel { width: auto; border-left: 0; border-top: 4px solid var(--paint); padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); gap: 6px; max-height: none; overflow: visible; }
+  body:not(.more) #panel > .hd, body:not(.more) #lvlcard, body:not(.more) label.chk, body:not(.more) .radio, body:not(.more) .hint, body:not(.more) #unithint, body:not(.more) .unitcard > .row { display: none; }
+  body.more #panel { max-height: 74dvh; overflow-y: auto; } #panel h1 { font-size: 32px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 8px; } .stats .row { flex-direction: column; align-items: flex-start; gap: 0; } .stats .k { font-size: 10px; } .stats .v { font-size: 24px; }
+  .unitcard { padding: 6px; } #units { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(27px, 1fr)); gap: 4px; } .u { height: 38px; } body.more #units { margin-top: 6px; }
+  #panel button { min-height: 42px; } #panel .ctl3 { grid-template-columns: 1.3fr 1.2fr 0.8fr; } #more { display: block; } button.big { font-size: 24px; padding: 6px; }
+  #goal { top: 6px; left: 8px; transform: none; white-space: normal; text-align: left; max-width: calc(100% - 76px); padding: 4px 10px 3px; } #goal b { font-size: 23px; } #goal span { font-size: 11.5px; }
+  #fab { display: flex; flex-direction: column; gap: 6px; position: absolute; right: 8px; top: 8px; z-index: 2; } #fab button { min-width: 54px; min-height: 44px; background: rgba(35,38,43,.94); }
+  #toast { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); z-index: 2; background: rgba(35,38,43,.94); border-left: 4px solid var(--paint); padding: 5px 9px; font-size: 12.5px; pointer-events: none; } #toast b { font-weight: 600; }
+  #legend { display: none; } body.more #legend { display: grid; left: 8px; right: 8px; bottom: 8px; }
+  #mapbox { display: none; } #mapbox.open { display: block; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(94vw - var(--pw, 0px), 68dvh); height: min(94vw - var(--pw, 0px), 68dvh); z-index: 3; } #mapbtn { min-height: 40px; }
+  #busy { right: auto; top: auto; left: 8px; bottom: 8px; } .xl { font-size: 15px; } .xl small { font-size: 10px; }
+  #over { overflow-y: auto; align-items: safe center; padding: 8px 0; } #over .box { max-width: 94%; padding: 14px 16px; } #over .box.wide { max-height: none; } #over h2 { font-size: 34px; } #over .box.wide h2 { font-size: 38px; } #over .box.wide { padding: 10px 12px; width: 96%; }
+  #over button { min-height: 44px; } .lv { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #over ol { padding-left: 18px; }
+}
+@media (max-height: 560px) and (orientation: landscape) and (pointer: coarse), (max-height: 480px) and (orientation: landscape) and (max-width: 960px) {
+  body { flex-direction: row; --pw: 250px; } #panel { width: 250px; border-top: 0; border-left: 4px solid var(--paint); overflow-y: auto; height: 100dvh; padding-right: calc(8px + env(safe-area-inset-right)); } body.more #panel { max-height: none; }
+  .stats .v { font-size: 21px; } #panel .ctl3 { grid-template-columns: 1fr 1fr; } #more { grid-column: 1 / -1; }
+}
 </style>
 </head>
 <body>
@@ -98,6 +126,9 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color
   <div id="labels"></div>
   <div id="goal"><b id="goalb">Loading</b><span id="goals"></span></div>
   <div id="tip"></div>
+  <div id="pick"></div>
+  <div id="toast"></div>
+  <div id="fab"><button id="fmap">Map</button><button id="fhome">Reset view</button></div>
   <div id="busy"></div>
   <div id="mapbox"><canvas id="map"></canvas><div id="maplabel">Map</div><button id="mapbtn" title="M">Open map</button></div>
   <div id="legend">
@@ -110,23 +141,23 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color
   <div id="over"><div class="box" id="overbox"><h2>Loading the world</h2><p>Fetching the real map of Orange County.</p></div></div>
 </div>
 <aside id="panel">
-  <div><h1><a id="home" href="../" title="Back to the front page" style="color:inherit;text-decoration:none">OC Lockdown</a></h1><div class="sub">Close every way out before the getaway car reaches one. Real roads of Orange County.</div></div>
+  <div class="hd"><h1><a id="home" href="../" title="Back to the front page" style="color:inherit;text-decoration:none">OC Lockdown</a></h1><div class="sub">Close every way out before the getaway car reaches one. Real roads of Orange County.</div></div>
   <div class="card" id="lvlcard"><div class="row"><span class="k" id="lvlk">Level</span><span class="k" id="lvlt"></span></div><div id="lvln"></div><div class="ctl3" style="margin-top:8px"><button id="lvls">All levels</button><button id="lvlnext">Next level</button></div></div>
-  <div class="card">
+  <div class="card stats">
     <div class="row"><span class="k">Ways out open</span><span class="v alert" id="open">0</span></div>
     <div class="row"><span class="k">Soonest escape</span><span class="v alert" id="esc">0:00</span></div>
     <div class="row"><span class="k">Clock</span><span class="v" id="clock">0:00</span></div>
   </div>
-  <div class="card">
+  <div class="card unitcard">
     <div class="row"><span class="k">Units</span><span class="k" id="par"></span></div>
     <div id="units"></div>
     <div class="sub" id="unithint">Click a unit to choose who goes next. Click one that is driving to call it back.</div>
   </div>
   <div class="ctl"><button class="big on" id="go">Start</button><button id="again">Restart</button></div>
-  <div class="ctl3"><button id="heli" title="One use per chase">Helicopter sweep</button><button id="fast">Speed: normal</button></div>
+  <div class="ctl3"><button id="heli" title="One use per chase">Helicopter sweep</button><button id="fast">Speed: normal</button><button id="more">More</button></div>
   <label class="chk" for="show"><input type="checkbox" id="show"> Practice: show the car</label>
-  <div class="card"><div class="k" style="margin-bottom:6px">Radio</div><div id="log"></div></div>
-  <div class="sub">Drag to slide the view, right-drag to turn it, scroll to zoom. M opens the map. Space pauses; you can give orders while paused.</div>
+  <div class="card radio"><div class="k" style="margin-bottom:6px">Radio</div><div id="log"></div></div>
+  <div class="sub hint" id="hint">Drag to slide the view, right-drag to turn it, scroll to zoom. M opens the map. Space pauses; you can give orders while paused.</div>
 </aside>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -183,7 +214,9 @@ function patrol(a, n) { const key = 'p' + n; if (a[key]) return a[key]; const ca
 function around(wx, wz, r) { const out = [], c0 = (wx - r) >> 6, c1 = (wx + r) >> 6, d0 = (wz - r) >> 6, d1 = (wz + r) >> 6;
   for (let i = c0; i <= c1; i++) for (let j = d0; j <= d1; j++) for (const n of A.grid.get(i + ',' + j) || []) if (Math.hypot(A.nodes[n][0] - wx, A.nodes[n][1] - wz) <= r) out.push(n); return out; }
 function nearest(wx, wz, maxd) { let best = -1, bd = maxd; for (const n of around(wx, wz, maxd)) { const d = Math.hypot(A.nodes[n][0] - wx, A.nodes[n][1] - wz); if (d < bd) { bd = d; best = n; } } return best; }
-function say(html) { const d = document.createElement('div'); d.innerHTML = '<b>' + fmt(S.t) + '</b> ' + html; $('log').prepend(d); while ($('log').children.length > 7) $('log').lastChild.remove(); }
+const TOUCH = matchMedia('(pointer: coarse)').matches; let toastT = 0;
+function say(html) { const d = document.createElement('div'); d.innerHTML = '<b>' + fmt(S.t) + '</b> ' + html; $('log').prepend(d);
+  { const t = $('toast'); t.innerHTML = html; t.style.display = ''; t.style.visibility = 'visible'; clearTimeout(toastT); toastT = setTimeout(() => { t.style.visibility = 'hidden'; }, 4500); } while ($('log').children.length > 7) $('log').lastChild.remove(); }
 function planCar() { const c = S.car, r = dijkstra([[c.at, 0]], A.adj, S.jit, 1, e => !S.closed.has(e));
   let best = -1, bd = Infinity; for (let n = 0; n < r.D.length; n++) if (A.exit[n] && r.D[n] < bd) { bd = r.D[n]; best = n; }
   if (best < 0) { c.path = []; return false; } c.path = pathTo(r.P, best); c.pe = c.path.map(v => r.PE[v]); c.i = 0; return true; }
@@ -258,7 +291,7 @@ function step(dt) {
   if (!ended && S.zone.openNow === 0 && S.t > 0) return finish('sealed');
 }
 function heli() { if (ended || S.heli || !S.started) return; S.heli = true; const c = S.car; S.fix = [-1, -Infinity]; sighting(...(c.to < 0 ? [c.at, S.t] : c.turned ? [c.to, c.t1] : [c.from, c.t0]), 'Helicopter has the car near <b>' + (A.nm[c.to >= 0 ? c.to : c.at] || 'a side road') + '</b>. It cannot stay.'); ui(); }
-function finish(how) { ended = true; running = false; S.how = how; S.dirty = true;
+function finish(how) { ended = true; running = false; S.how = how; S.dirty = true; try { clearPick(); } catch (e) {}
   const used = S.units.filter(u => u.state !== 'idle').length, open = how === 'caught' && S.planned ? 0 : S.zone.open; // a plan that sealed the area when it was sent is not luck S.used = used;
   let got = how === 'escaped' ? 0 : used <= A.par ? 3 : used <= A.par + 2 ? 2 : 1; if (how === 'caught' && open > 0) got = 1;
   const where = A.nm[S.car.to >= 0 ? S.car.to : S.car.at] || 'a side road', head = { caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' }[how];
@@ -267,12 +300,12 @@ function finish(how) { ended = true; running = false; S.how = how; S.dirty = tru
   const i = SCEN.indexOf(SC), nextOk = got > 0 && i + 1 < SCEN.length && unlocked(SCEN[i + 1]); $('overbox').className = 'box';
   $('overbox').innerHTML = '<h2>' + head + '</h2><p>' + body + '</p><p>Time ' + fmt(S.t) + '. Units used: ' + used + ' of ' + A.units + '. Par is ' + A.par + (S.pauses ? '.' : '. No pauses.') + '</p>' +
     (got ? '<p style="font:400 40px/1 var(--display);color:var(--paint)">' + '★'.repeat(got) + '<span style="color:var(--line)">' + '★'.repeat(3 - got) + '</span></p>' : '') +
-    '<p class="sub">The dark line shows the route the car really took' + (SC.plan && how !== 'sealed' ? ', and the white rings show one set of blocks that seals this chase' : '') + '.</p><div class="ctl"><button class="big on" id="ob1">' + (nextOk ? 'Next level' : 'Try again') + '</button><button id="ob2">' + (nextOk && got < 3 ? 'Try again' : 'Look around') + '</button></div><div class="ctl3" style="margin-top:6px"><button id="ob3">All levels</button><button id="ob4">Look around</button></div>';
-  $('over').style.display = 'grid'; $('ob1').onclick = () => newGame(nextOk ? i + 1 : i); $('ob2').onclick = () => { if (nextOk && got < 3) newGame(i); else $('over').style.display = 'none'; }; $('ob3').onclick = menu; $('ob4').onclick = () => { $('over').style.display = 'none'; };
+    '<p class="sub">The dark line shows the route the car really took' + (SC.plan && how !== 'sealed' ? ', and the white rings show one set of blocks that seals this chase' : '') + '.</p><div class="ctl"><button class="big on" id="ob1">' + (nextOk ? 'Next level' : 'Try again') + '</button><button id="ob2">' + (nextOk && got < 3 ? 'Try again' : 'Look around') + '</button></div><div class="ctl3" style="margin-top:6px"><button id="ob3">All levels</button><button id="ob4"' + (nextOk ? '' : ' hidden') + '>' + (nextOk && got < 3 ? 'Look around' : 'Try again') + '</button></div>';
+  $('over').style.display = 'grid'; $('ob1').onclick = () => newGame(nextOk ? i + 1 : i); $('ob2').onclick = () => { if (nextOk && got < 3) newGame(i); else $('over').style.display = 'none'; }; $('ob3').onclick = menu; $('ob4').onclick = () => { if (nextOk && got < 3) $('over').style.display = 'none'; else newGame(i); };
   ui(); tabs(); if (typeof flyTo === 'function') { if (S.car.caughtAt) flyTo(...S.car.caughtAt, 700); else if (how === 'escaped') flyTo(...A.nodes[A.start], 3200); }
 }
 function intro() { const head = SC.head ? 'It has a ' + SC.head + ' second head start.' : 'It has only just left.';
-  $('overbox').innerHTML = '<h2>' + SC.label + '</h2><p>A getaway car has left the red marker. ' + head + ' You cannot see it. The red on the roads is everywhere it could be.</p>' + (SCEN.some(x => stars(x) > 0) ? '' : '<ol><li><b>Goal:</b> bring "ways out open" down to zero. The banner says how few roadblocks can still do it. Each red tag on the edge is a way out, with the soonest the car could reach it.</li><li><b>Point at a junction</b> to see who would go, whether they beat the car there, and how many ways out it closes. Click to send them.</li><li><b>A roadblock closes the whole road</b> at that spot. The unit also radios whether the car already came through.</li><li><b>Cameras</b> (white) report the car if it passes, so quiet cameras shrink the red.</li></ol>') + '<p class="sub">' + (SC.live ? '<b>Live chase:</b> the clock starts when you take the call and cannot be paused. ' : 'The clock is stopped. Plan as long as you like, give orders, then press Start. ') + A.units + ' units. The best answer here uses ' + A.par + ' roadblocks: match it for three stars.</p><div class="ctl">' + (SC.live ? '<button class="big on" id="ob2">Take the call</button><button id="ob1" hidden></button>' : '<button class="big on" id="ob1">Plan</button><button id="ob2">Start now</button>') + '</div>';
+  $('overbox').innerHTML = '<h2>' + SC.label + '</h2><p>A getaway car has left the red marker. ' + head + ' You cannot see it. The red on the roads is everywhere it could be.</p>' + (SCEN.some(x => stars(x) > 0) ? '' : '<ol><li><b>Goal:</b> bring "ways out open" down to zero. The banner says how few roadblocks can still do it. Each red tag on the edge is a way out, with the soonest the car could reach it.</li><li>' + (TOUCH ? '<b>Tap a junction</b> to see who would go, whether they beat the car there, and how many ways out it closes. Then tap Send. Drag with one finger to move the view, pinch to zoom, turn with two fingers.' : '<b>Point at a junction</b> to see who would go, whether they beat the car there, and how many ways out it closes. Click to send them.') + '</li><li><b>A roadblock closes the whole road</b> at that spot. The unit also radios whether the car already came through.</li><li><b>Cameras</b> (white) report the car if it passes, so quiet cameras shrink the red.</li></ol>') + '<p class="sub">' + (SC.live ? '<b>Live chase:</b> the clock starts when you take the call and cannot be paused. ' : 'The clock is stopped. Plan as long as you like, give orders, then press Start. ') + A.units + ' units. The best answer here uses ' + A.par + ' roadblocks: match it for three stars.</p><div class="ctl">' + (SC.live ? '<button class="big on" id="ob2">Take the call</button><button id="ob1" hidden></button>' : '<button class="big on" id="ob1">Plan</button><button id="ob2">Start now</button>') + '</div>';
   $('over').style.display = 'grid'; $('ob1').onclick = () => { $('over').style.display = 'none'; }; $('ob2').onclick = () => { $('over').style.display = 'none'; toggle(true); }; }
 function toggle(on) { if (ended || !S) return; const was = running; if (SC.live && S.started && was && !(on ?? false)) { say('Live chase: no pausing.'); return; } running = on ?? !running; if (running) S.started = true; else if (was && S.started) S.pauses++; last = performance.now(); ui(); }
 function ui() { const z = S.zone; $('clock').textContent = fmt(S.t); $('esc').textContent = z.open ? fmt(z.esc - S.t) : 'none'; $('esc').className = 'v ' + (z.open ? 'alert' : 'ok'); $('open').textContent = z.open; $('open').className = 'v ' + (z.open ? 'alert' : 'ok');
@@ -294,7 +327,7 @@ function menu() { if (running && S && !ended) { if (SC.live) { say('Live chase: 
     SCEN.filter(x => x.a === a).map(x => { const k = SCEN.indexOf(x), st = stars(x); return '<button data-l="' + k + '"' + (open ? '' : ' disabled') + (x === SC ? ' class="cur"' : '') + '><b>' + (k + 1) + '</b>' + x.short + '<small>' + x.tier + ', par ' + x.par + '</small><span class="st">' + '★'.repeat(st) + '<i>' + '★'.repeat(3 - st) + '</i></span></button>'; }).join('') + '</div></div>'; });
   box.innerHTML = h; $('over').style.display = 'grid'; box.onclick = e => { const b = e.target.closest('[data-l]'); if (!b || b.disabled) return; box.onclick = null; newGame(+b.dataset.l); }; }
 $('lvls').onclick = menu; $('lvlnext').onclick = () => { const i = SCEN.indexOf(SC); if (i + 1 < SCEN.length && !(running && SC.live)) newGame(i + 1); };
-async function newGame(i, toMenu) {
+async function newGame(i, toMenu) { try { clearPick(); document.body.classList.remove('more'); $('more').textContent = 'More'; $('more').classList.remove('on'); } catch (e) {}
   $('overbox').className = 'box'; $('overbox').onclick = null; ended = false; running = false; SC = SCEN[i]; A = ARENAS[SC.a]; prepare(A); A.start = SC.start; A.units = SC.units; A.par = SC.par; tabs();
   levelCams(A, A.start); const rf = A.names.map(() => 0.6 + Math.random() * 0.9), jit = new Float64Array(A.w.length); for (let k = 0; k < jit.length; k++) jit[k] = A.w[k] * (A.names[A.edges[k][3]] ? rf[A.edges[k][3]] : 1) * (0.88 + Math.random() * 0.24);
   S = { t: 0, jit, closed: new Map(), pending: new Map(), blocks: [], units: [], fix: [A.start, -SC.head], used: 0, breach: 0, pauses: 0, pick: 0, lastSeen: -99, started: false, heli: false, dirty: true, zone: null,
@@ -475,9 +508,11 @@ function pick3(e) { const r = renderer.domElement.getBoundingClientRect(), v = n
   if (d.y >= -0.01) return null; let t = Math.max(0, (o.y - 260) / -d.y);
   for (; t < 20000; t += 3) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y < -5) break; if (x >= 0 && z >= 0 && x < SIZE && z < SIZE && y <= lodAt(W.lodLow, x | 0, z | 0) + 2) return [x, z]; } return null; }
 // the junction nearest the pointer on screen, so tall buildings and tilt never push the choice sideways
-function pickNode(e) { const hit = pick3(e); if (!hit) return -1; const r = renderer.domElement.getBoundingClientRect(), mx2 = e.clientX - r.left, my = e.clientY - r.top, d = camera.position.distanceTo(controls.target), v = new THREE.Vector3(); let best = -1, bd = 30;
+function pickNode(e) { const hit = pick3(e); if (!hit) return -1; const r = renderer.domElement.getBoundingClientRect(), mx2 = e.clientX - r.left, my = e.clientY - r.top, d = camera.position.distanceTo(controls.target), v = new THREE.Vector3(); let best = -1, bd = touchMode ? 46 : 30;
   for (const n of around(hit[0] | 0, hit[1] | 0, Math.max(40, Math.min(220, d * 0.05)))) { if (A.exit[n]) continue; const p = P3(n); v.set(p[0], p[1], p[2]).project(camera); const px = Math.hypot((v.x + 1) / 2 * r.width - mx2, (1 - v.y) / 2 * r.height - my) - (A.uadj[n].length > 4 ? 6 : 0); if (px < bd) { bd = px; best = n; } } return best; }
-let fly = null, lastPtr = null, repick = 0, tipTick = 0;
+let fly = null, lastPtr = null, repick = 0, tipTick = 0, touchMode = false, fingers = 0, multi = false;
+const clearPick = () => { hover = -1; hoverInfo = null; $('pick').style.display = 'none'; $('pick').dataset.h = ''; };
+addEventListener('pointerdown', e => { const t = e.pointerType === 'touch' || e.pointerType === 'pen'; if (t !== touchMode) { touchMode = t; document.body.classList.toggle('touch', t); if (!t) clearPick(); } }, true);
 function homeView() { fly = null; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); }
 function flyTo(x, z, dist) { const t = controls.target.clone(), p = camera.position.clone(), nt = new THREE.Vector3(x, groundY(x | 0, z | 0), z), dir = p.clone().sub(t).normalize().multiplyScalar(dist ?? p.distanceTo(t)); fly = { t0: performance.now(), t, p, nt, np: nt.clone().add(dir) }; }
 function init3d() {
@@ -490,24 +525,30 @@ function init3d() {
   camera = new THREE.PerspectiveCamera(40, 1, 5, 30000); controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }; controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
   controls.screenSpacePanning = false; controls.maxPolarAngle = 1.3; controls.minDistance = 120; controls.maxDistance = 9000; controls.enableDamping = true; controls.zoomSpeed = 2.6;
-  const fit = () => { const r = $('world').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); sizeMap(); }; addEventListener('resize', fit); fit();
+  const fit = () => { const r = $('world').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); sizeMap(); }; addEventListener('resize', fit); fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe($('world'));
   const el = renderer.domElement; let down = null;
-  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; fly = null; });
-  el.addEventListener('pointermove', e => { lastPtr = e; if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
+  el.addEventListener('pointerdown', e => { fingers++; if (fingers > 1) multi = true; else { multi = false; down = [e.clientX, e.clientY]; } fly = null; });
+  el.addEventListener('pointercancel', () => { fingers = 0; down = null; });
+  el.addEventListener('pointermove', e => { if (touchMode) return; lastPtr = e; if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
   // zooming in heads for the spot under the pointer, and the choice under the pointer is found again whenever the view moves
   el.addEventListener('wheel', e => { fly = null; if (e.deltaY < 0 && W.name) { const h = pick3(e); if (h) { const dx = (h[0] - controls.target.x) * 0.22, dz = (h[1] - controls.target.z) * 0.22; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } } repick = 2; }, { capture: true, passive: true });
   controls.addEventListener('change', () => { if (!repick) repick = 1; });
   el.addEventListener('dblclick', e => { const h = pick3(e); if (h) flyTo(h[0], h[1], Math.max(300, camera.position.distanceTo(controls.target) * 0.45)); });
-  el.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && e.button === 0 && hover >= 0) send(hover, hoverInfo); down = null; });
-  el.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; lastPtr = null; });
+  el.addEventListener('pointerup', e => { fingers = Math.max(0, fingers - 1);
+    // a finger tap picks the junction and shows what a block there would do; the card's button places it
+    if (touchMode) { if (!fingers) { if (down && !multi && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 12 && S && W.name && !ended) setHover(pickNode(e), e); down = null; } return; }
+    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && e.button === 0 && hover >= 0) send(hover, hoverInfo); down = null; });
+  el.addEventListener('pointerleave', () => { if (touchMode) return; $('tip').style.display = 'none'; hover = -1; lastPtr = null; });
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
-function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; hoverInfo = null; } if (n < 0 || ended) { tip.style.display = 'none'; return; }
+function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; hoverInfo = null; } if (n < 0 || ended) { tip.style.display = 'none'; if (touchMode) clearPick(); return; }
   if (!hoverInfo) hoverInfo = preview(n);
   const h = hoverInfo, r = $('world').getBoundingClientRect(), shut = S.blocks.some(b => b.n === n), going = S.units.some(u => u.target === n && u.state === 'moving'); let body;
   if (shut) body = 'Already closed'; else if (going) body = 'A unit is on its way here'; else if (!h.unit) body = '<span class="bad">No free unit</span>'; else { const m = h.car - (S.t + h.eta), now = S.zone.open;
     body = 'Unit ' + h.unit.id + ' gets here in ' + secs(h.eta) + '<br>' + (!isFinite(h.car) ? '<span class="good">The car cannot reach this</span>' : h.seen <= S.t ? '<span class="warn">The car may already be past here</span>' : m > 0.5 ? '<span class="good">Beats the car by ' + secs(m) + '</span>' : '<span class="bad">Too slow: the car could pass ' + secs(m) + ' earlier</span>') +
       '<br>' + (h.after < now ? 'Ways out: ' + now + ' → <span class="good">' + h.after + '</span>' : isFinite(h.afterEsc) && h.afterEsc - S.zone.esc > 3 ? '<span class="good">Holds the car up by ' + secs(h.afterEsc - S.zone.esc) + '</span>' : 'Closes no way out on its own'); }
+  if (touchMode) { const can = !shut && !going && h.unit, html = '<b>' + (A.nm[n] || 'Junction') + '</b><br>' + body + '<div class="ctl">' + (can ? '<button class="on" id="pk1">Send unit ' + h.unit.id + ' here</button>' : '<button disabled>Nothing to send</button>') + '<button id="pk2">Cancel</button></div>', pk = $('pick');
+    if (pk.dataset.h !== html) { pk.dataset.h = html; pk.innerHTML = html; if (can) $('pk1').onclick = () => { const m = hover, i = hoverInfo; clearPick(); send(m, i); }; $('pk2').onclick = clearPick; } pk.style.display = 'block'; $('toast').style.display = 'none'; tip.style.display = 'none'; return; }
   tip.innerHTML = '<b>' + (A.nm[n] || 'Junction') + '</b><br>' + body; tip.style.display = 'block'; tip.style.left = Math.max(4, Math.min(r.width - 270, e.clientX - r.left + 16)) + 'px'; tip.style.top = Math.max(4, Math.min(r.height - 90, e.clientY - r.top + 16)) + 'px'; }
 
 // =============================================================== the paper map, small in the corner or opened large
@@ -538,17 +579,19 @@ function drawMap() {
   M.s = s; M.off = off;
 }
 const mapWorld = e => { const r = mc.getBoundingClientRect(); return [(e.clientX - r.left - M.off) / M.s, (e.clientY - r.top - M.off) / M.s]; };
-mc.addEventListener('pointermove', e => { if (!S || !$('mapbox').classList.contains('open')) return; const [x, z] = mapWorld(e); let n = nearest(x | 0, z | 0, Math.min(120, 14 / M.s)); if (n >= 0 && A.exit[n]) n = -1; setHover(n, e); });
-mc.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; });
-mc.addEventListener('click', e => { if (!S) return; const [x, z] = mapWorld(e); if ($('mapbox').classList.contains('open')) { if (hover >= 0) send(hover, hoverInfo); } else flyTo(Math.max(0, Math.min(SIZE - 1, x)), Math.max(0, Math.min(SIZE - 1, z)), Math.min(1300, camera.position.distanceTo(controls.target))); });
-function toggleMap() { const o = $('mapbox').classList.toggle('open'); $('mapbtn').textContent = o ? 'Close map' : 'Open map'; $('maplabel').textContent = o ? 'Map: click a junction to send a unit' : 'Map: click to look there'; sizeMap(); }
-$('mapbtn').onclick = toggleMap;
+mc.addEventListener('pointermove', e => { if (touchMode || !S || !$('mapbox').classList.contains('open')) return; const [x, z] = mapWorld(e); let n = nearest(x | 0, z | 0, Math.min(120, 14 / M.s)); if (n >= 0 && A.exit[n]) n = -1; setHover(n, e); });
+mc.addEventListener('pointerleave', () => { if (touchMode) return; $('tip').style.display = 'none'; hover = -1; });
+mc.addEventListener('click', e => { if (!S) return; const [x, z] = mapWorld(e); if ($('mapbox').classList.contains('open')) { if (touchMode) { let n = nearest(x | 0, z | 0, Math.min(160, 22 / M.s)); if (n >= 0 && A.exit[n]) n = -1; if (!ended) setHover(n, e); } else if (hover >= 0) send(hover, hoverInfo); } else flyTo(Math.max(0, Math.min(SIZE - 1, x)), Math.max(0, Math.min(SIZE - 1, z)), Math.min(1300, camera.position.distanceTo(controls.target))); });
+function toggleMap() { const o = $('mapbox').classList.toggle('open'); $('mapbtn').textContent = o ? 'Close map' : 'Open map'; $('maplabel').textContent = o ? (TOUCH ? 'Map: tap a junction' : 'Map: click a junction to send a unit') : 'Map: click to look there'; sizeMap(); }
+if (TOUCH) { $('hint').textContent = 'Drag with one finger to slide the view, pinch to zoom, turn with two fingers. Tap a junction, then Send, to place a roadblock.'; $('unithint').textContent = 'Tap a unit to choose who goes next. Tap one that is driving to call it back.'; }
+$('mapbtn').onclick = toggleMap; $('fmap').onclick = toggleMap; $('fhome').onclick = () => homeView();
+$('more').onclick = () => { const o = document.body.classList.toggle('more'); $('more').textContent = o ? 'Less' : 'More'; $('more').classList.toggle('on', o); };
 
 // =============================================================== run
 function frame(now) { requestAnimationFrame(frame); if (!S || !W.name || W.name !== A.name) return;
-  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; for (let g = dt * 3 * speed * auto; g > 1e-6 && running; g -= 0.1) step(Math.min(0.1, g)); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
+  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; for (let g = dt * 3 * speed * auto; g > 1e-6 && running; g -= 0.1) step(Math.min(0.1, g)); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (touchMode) setHover(hover, null); else if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
   if (fly) { const k = Math.min(1, (now - fly.t0) / 700), s = k * k * (3 - 2 * k); controls.target.lerpVectors(fly.t, fly.nt, s); camera.position.lerpVectors(fly.p, fly.np, s); if (k >= 1) fly = null; }
-  controls.update(); if (repick) { repick = 0; if (lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
+  controls.update(); if (repick) { repick = 0; if (!touchMode && lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.code === 'Home' || e.key === 'h' || e.key === 'H') homeView(); if (e.key === 'm' || e.key === 'M') toggleMap(); });
 $('go').onclick = () => { if (ended) $('over').style.display = 'grid'; else toggle(); }; $('again').onclick = () => newGame(SCEN.indexOf(SC)); $('heli').onclick = heli; $('maplabel').textContent = 'Map: click to look there';
 $('fast').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('fast').textContent = 'Speed: ' + ({ 1: 'normal', 2: 'fast', 0.5: 'slow' })[speed]; };

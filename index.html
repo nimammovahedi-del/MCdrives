@@ -115,7 +115,8 @@ h2 { font: 400 40px/1 var(--display); margin: 0 0 4px; letter-spacing: .5px; }
 @media (max-width: 820px) {
   body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow: auto; height: auto; }
   #side { flex-direction: row; padding: 0; overflow-x: auto; } .me, #side .grow { display: none; } .item { border-left: 0; border-bottom: 4px solid transparent; padding: 10px 14px; width: auto; white-space: nowrap; } .item.on { border-bottom-color: var(--amber); }
-  #main { min-height: 100vh; } header { padding: 12px 16px 0; } .tabs { gap: 18px; } .wrap { padding: 16px; }
+  #main { min-height: 100vh; min-height: 100svh; } header { padding: 12px 16px 0; position: sticky; top: 0; z-index: 5; } .tabs { overflow-x: auto; } .tabs button { white-space: nowrap; min-height: 40px; } .lv { min-height: 44px; }
+  #main { min-width: 0; } header { } .tabs { gap: 18px; } .wrap { padding: 16px; }
   #play.on { min-height: 78vh; } #bar { grid-template-columns: 1fr; height: auto; padding: 0 16px 14px; gap: 10px; } #go { width: 100%; } #tot { justify-self: start; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { #hero img { animation: none; transition: none; } }
@@ -169,8 +170,8 @@ h2 { font: 400 40px/1 var(--display); margin: 0 0 4px; letter-spacing: .5px; }
     <p class="lead">A getaway car has just left a robbery. You cannot see it. You have patrol cars, a map and a few minutes. Close every road out before it finds one.</p>
     <div class="cards">
       <div class="card"><div class="k">1</div><h4>Read the red</h4><p>The red on the roads is everywhere the car could be right now. It spreads at the speed a car can really drive each road.</p></div>
-      <div class="card"><div class="k">2</div><h4>Point at a junction</h4><p>You see which patrol car would go, whether it beats the getaway car there, and what the roadblock would close.</p></div>
-      <div class="card"><div class="k">3</div><h4>Click to send</h4><p>The patrol car drives there on the real roads. When it arrives, the whole road is closed at that spot.</p></div>
+      <div class="card"><div class="k">2</div><h4>Point at or tap a junction</h4><p>You see which patrol car would go, whether it beats the getaway car there, and what the roadblock would close.</p></div>
+      <div class="card"><div class="k">3</div><h4>Send a unit</h4><p>Click the junction, or on a phone tap Send. The patrol car drives there on the real roads. When it arrives, the whole road is closed at that spot.</p></div>
       <div class="card"><div class="k">4</div><h4>Watch the banner</h4><p>It tells you the fewest roadblocks that can still seal the area, and which way out the car could reach soonest.</p></div>
       <div class="card"><div class="k">5</div><h4>Use what you hear</h4><p>Cameras and patrol cars report the getaway car when it passes. Each report shrinks the red. One helicopter sweep per chase finds it once.</p></div>
       <div class="card"><div class="k">6</div><h4>Seal it for three stars</h4><p>Close every way out with no more roadblocks than the best possible answer. A lucky catch with roads still open earns one star.</p></div>
@@ -183,7 +184,7 @@ h2 { font: 400 40px/1 var(--display); margin: 0 0 4px; letter-spacing: .5px; }
       <div><i style="background:var(--blue)"></i>A patrol car on its way</div>
       <div><i style="background:#fff"></i>Camera: reports the car if it passes</div>
     </div>
-    <p class="foot">Controls: drag to slide the view, right-drag to turn it, scroll to zoom toward the pointer, double-click to fly somewhere. M opens the map, Space pauses, H resets the view. Built for a computer with a mouse.</p>
+    <p class="foot">On a computer: drag to slide the view, right-drag to turn it, scroll to zoom toward the pointer, double-click to fly somewhere. M opens the map, Space pauses, H resets the view.</p><p class="foot" style="margin-top:8px;border-top:0;padding-top:0">On a phone or tablet: drag with one finger to slide the view, pinch to zoom, turn with two fingers. Tap a junction to see what a roadblock there would do, then tap Send. The Map and More buttons hold the rest.</p>
   </div></section>
 
   <section class="pane" id="made"><div class="wrap">
