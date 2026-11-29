@@ -16,7 +16,8 @@
   ],
   "private_roads": true,
   "enrich": [
-    "roof_colour"
+    "roof_colour",
+    "newer"
   ],
   "keep": [
     "r5c14",
