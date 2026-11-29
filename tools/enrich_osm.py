@@ -2,7 +2,7 @@
 """Fill in building tags OpenStreetMap leaves empty, before the Arnis bake.
 
     enrich_osm.py IN.json S,W,N,E OUT.json [--stats STATS.json] [--cache DIR]
-                  [--no-overture] [--no-naip] [--image FILE]
+                  [--no-overture] [--no-naip] [--newer] [--image FILE]
 
 IN.json is Overpass JSON as Arnis saves it (--save-json-file); OUT.json is the same file with more
 tags, for Arnis's --file. Only tags that are absent are written, so OSM always wins:
@@ -18,6 +18,11 @@ tags, for Arnis's --file. Only tags that are absent are written, so OSM always w
   Overture outline must cover at least half of the OSM one. Homes and house-sized buildings get
   storeys and everything else metres, the rule Arnis applies to its own laser heights
   (src/survey/heights.rs), because Arnis draws a storey in whole blocks.
+* --newer: building:levels for buildings of neighbourhoods built after the laser scan (tools/dataage.py
+  finds them: OSM outlines the scan saw as bare ground, in a cluster it calls likely_newer). Arnis gives a
+  bare outline no laser height or roof shape, and a mapped height under 2.5 m there (the county import
+  measured its heights off the same old scan) builds a 3-block box: such a height is dropped, then OSM's
+  building:levels, else Overture, else 2 storeys for a house (3 for apartments) fill it. Off by default.
 
 Every network source is optional: a failure logs one line and the file is written without it. The
 script exits 0 whenever it could write OUT.json, and copies IN.json unchanged if anything else fails.
@@ -325,6 +330,69 @@ def fill_heights(blds, feats, bbox, stats):
             t["height"] = f"{h:.1f}"; stats["heights_filled"] += 1
 
 
+# ------------------------------------------------------------------------- newer than the laser scan
+# Storeys a building the scan saw as bare ground gets when neither OSM nor Overture gives it a usable
+# height: what the new tracts of Irvine and Lake Forest are built as. Other kinds stay with Arnis's
+# own guess by type and footprint (src/element_processing/buildings.rs infer_building_height).
+NEWER_LEVELS = {"house": 2, "detached": 2, "semidetached_house": 2, "terrace": 2, "villa": 2,
+                "apartments": 3, "dormitory": 3}
+NEWER_HOUSE_M2 = 250.0   # building=yes up to this footprint is a house (Arnis's HOUSE_FOOTPRINT_M2)
+STALE_HEIGHT_M = 2.5     # a mapped height under this on a building that is not a carport or shed is ground
+
+
+def fill_newer(data, blds, bbox, feats, stats):
+    """Buildings in a neighbourhood built after the laser scan (tools/dataage.py: scan_bare buildings in a
+    likely_newer cluster) get their storeys from OSM, else Overture, else NEWER_LEVELS, so that Arnis neither
+    waits for a roof its laser cannot see nor builds on a height the same old scan gave the map. Elsewhere
+    nothing changes: a chunk without such a cluster is written as it came. Arnis's laser heights and roof
+    shapes are untouched wherever the scan shows a structure (they only fill buildings without tags, and
+    only bare ones get tags here)."""
+    import dataage
+    st = stats["newer"] = {"buildings_bare": 0, "clusters": 0, "in_clusters": 0, "osm_levels_kept": 0,
+                           "osm_height_kept": 0, "stale_height_dropped": 0, "overture": 0, "default_levels": 0,
+                           "left_to_arnis": 0}
+    r = dataage.check(data, bbox, bare_limit=10 ** 6)
+    st["survey"] = ", ".join(s["survey"] for s in r["surveys"] if s.get("points"))
+    st["buildings_bare"] = r["verdicts"].get("scan_bare", 0)
+    boxes = [c["bbox"] for c in r["clusters"] if c.get("likely_newer")]
+    st["clusters"] = len(boxes)
+    if not boxes: return
+    pick = {b["id"] for b in r["bare_buildings"]
+            if any(s <= b["lat"] <= n and w <= b["lon"] <= e for s, w, n, e in boxes)}
+    sel = [(el, ring) for el, ring in blds if el["id"] in pick]
+    st["in_clusters"] = len(sel)
+    s, w, n, e = bbox
+    kx, ky = 111320.0 * math.cos(math.radians((s + n) / 2)), 110540.0
+    need = []
+    for el, ring in sel:
+        t = el["tags"]
+        kind = t.get("building", "yes")
+        if "building:part" in t: continue
+        if "building:levels" in t: st["osm_levels_kept"] += 1; continue
+        h = t.get("height")
+        if h is not None:
+            try: hv = float(str(h).rstrip("m ").strip())
+            except ValueError: hv = None
+            # the import's heights came off the same old scan: a house of 0.05 m is the ground it stood on
+            if hv is not None and hv < STALE_HEIGHT_M and kind not in LOW_KINDS:
+                del t["height"]; st["stale_height_dropped"] += 1
+            else: st["osm_height_kept"] += 1; continue
+        need.append((el, ring))
+    if feats:
+        from collections import Counter
+        sub = Counter()
+        fill_heights(need, feats, bbox, sub)
+        st["overture"] = sub.get("levels_filled", 0) + sub.get("heights_filled", 0)
+    for el, ring in need:
+        t = el["tags"]
+        if "height" in t or "building:levels" in t: continue
+        kind = t.get("building", "yes")
+        a = area(np.stack([(ring[:, 0] - w) * kx, (ring[:, 1] - s) * ky], 1))
+        lv = NEWER_LEVELS.get(kind) or (2 if kind == "yes" and 30 <= a <= NEWER_HOUSE_M2 else None)
+        if lv is None: st["left_to_arnis"] += 1; continue
+        t["building:levels"] = str(lv); st["default_levels"] += 1
+
+
 # ------------------------------------------------------------------------------------------ NAIP
 def read_world_file(img_path):
     for ext in (".pgw", ".jgw", ".wld", ".tfw", ".pngw", ".jpgw"):
@@ -498,7 +566,7 @@ def fill_roof_colours(blds, mos, zone, stats):
 
 
 # ------------------------------------------------------------------------------------------ main
-def enrich(data, bbox, cache, use_overture=True, use_naip=True, image=None, image_epsg=None):
+def enrich(data, bbox, cache, use_overture=True, use_naip=True, image=None, image_epsg=None, use_newer=False):
     import requests
     from collections import Counter
     stats = {"buildings": 0, "roof_colours_written": 0, "roof_colour_already": 0, "roof_skipped": Counter(),
@@ -507,15 +575,26 @@ def enrich(data, bbox, cache, use_overture=True, use_naip=True, image=None, imag
     stats["buildings"] = len(blds)
     session = requests.Session()
     s, w, n, e = bbox
-    if use_overture:
+    feats = None
+    if use_overture or use_newer:
         t = time.time()
         try:
             feats = overture_features(bbox, cache, session)
-            fill_heights(blds, feats, bbox, stats)
+            if use_overture: fill_heights(blds, feats, bbox, stats)
             stats["sources"]["overture"] = {"ok": True, "features": len(feats), "seconds": round(time.time() - t, 1)}
         except Exception as ex:
             LOG(f"Overture heights skipped: {type(ex).__name__}: {str(ex)[:200]}")
             stats["sources"]["overture"] = {"ok": False, "error": f"{type(ex).__name__}: {str(ex)[:200]}"}
+    if use_newer:
+        # after Overture's own fill (which takes only untagged buildings, as before), so that "heights" and
+        # "newer" together give a bare building Overture's height the same way
+        t = time.time()
+        try:
+            fill_newer(data, blds, bbox, feats, stats)
+            stats["sources"]["laser_age"] = {"ok": True, "seconds": round(time.time() - t, 1)}
+        except Exception as ex:   # no laser read: the buildings stay as they came
+            LOG(f"newer-than-scan check skipped: {type(ex).__name__}: {str(ex)[:200]}")
+            stats["sources"]["laser_age"] = {"ok": False, "error": f"{type(ex).__name__}: {str(ex)[:200]}"}
     if use_naip or image:
         t = time.time()
         zone = utm_zone((w + e) / 2)
@@ -549,6 +628,8 @@ def main():
     ap.add_argument("--cache", help="download cache folder (default: enrich_cache next to OUT)")
     ap.add_argument("--no-overture", action="store_true")
     ap.add_argument("--no-naip", action="store_true")
+    ap.add_argument("--newer", action="store_true",
+                    help="storeys for buildings in neighbourhoods the laser scan saw as bare ground (tools/dataage.py)")
     ap.add_argument("--image", help="local aerial image with a world file, in place of NAIP (tests)")
     ap.add_argument("--image-epsg", type=int)
     args = ap.parse_args()
@@ -559,7 +640,7 @@ def main():
     try:
         data = json.loads(Path(args.src).read_text())
         cache.mkdir(parents=True, exist_ok=True)
-        stats = enrich(data, bbox, cache, not args.no_overture, not args.no_naip, args.image, args.image_epsg)
+        stats = enrich(data, bbox, cache, not args.no_overture, not args.no_naip, args.image, args.image_epsg, args.newer)
         tmp = out.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, separators=(",", ":"))); os.replace(tmp, out)
         stats["ok"] = True
@@ -570,7 +651,10 @@ def main():
     stats["seconds"] = round(time.time() - t0, 1)
     if args.stats: Path(args.stats).write_text(json.dumps(stats, indent=1))
     LOG(f"{stats.get('buildings', 0)} buildings: {stats.get('roof_colours_written', 0)} roof colours, "
-        f"{stats.get('heights_filled', 0)} heights and {stats.get('levels_filled', 0)} storey counts filled "
+        f"{stats.get('heights_filled', 0)} heights and {stats.get('levels_filled', 0)} storey counts filled"
+        + (f", newer than the scan: {nw['in_clusters']} buildings in {nw['clusters']} clusters, "
+           f"{nw['stale_height_dropped']} stale heights dropped, {nw['overture']} from Overture, "
+           f"{nw['default_levels']} default storeys" if (nw := stats.get("newer")) else "") + " "
         f"({', '.join(k + (' ok' if v.get('ok') else ' failed') for k, v in stats.get('sources', {}).items()) or 'no source'}) "
         f"in {stats['seconds']} s")
 

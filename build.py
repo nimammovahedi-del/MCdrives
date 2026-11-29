@@ -733,7 +733,9 @@ def photo_gaps(log, start):
 
 def enrich_osm(arnis, bstr, opts, osm, work, log, env, cid, what=True):
     """Area option "enrich": more building tags before the bake (tools/enrich_osm.py): true for all, or a
-    list of "roof_colour" (from NAIP aerial photos) and "heights" (storeys and heights from Overture).
+    list of "roof_colour" (from NAIP aerial photos) and "heights" (storeys and heights from Overture), and
+    "newer" (only when listed, not with true): storeys for the buildings of neighbourhoods built after the
+    laser scan, which the scan saw as bare ground (tools/dataage.py; a chunk without one is left as it is).
     Returns the file to bake from with --file, or None to bake as usual; nothing here can fail the build.
 
     The OSM data has to exist before the bake, so Arnis fetches it first in a --prewarm run with the
@@ -774,6 +776,7 @@ def enrich_osm(arnis, bstr, opts, osm, work, log, env, cid, what=True):
     if what is not True:
         if "roof_colour" not in what: cmd.append("--no-naip")
         if "heights" not in what: cmd.append("--no-overture")
+        if "newer" in what: cmd.append("--newer")
     print("  $", " ".join(str(c) for c in cmd))
     try:
         # Roof colours come from the same aerial photos: tiles the host refused are asked for again (those that
@@ -790,7 +793,11 @@ def enrich_osm(arnis, bstr, opts, osm, work, log, env, cid, what=True):
         else:
             sys.exit(f"[{cid}] enrich: {lost} aerial photo tiles still missing for roof colours; not baking this chunk")
         print(f"[{cid}] enrich: {st.get('buildings', 0)} buildings, {st.get('roof_colours_written', 0)} roof colours, "
-              f"{st.get('levels_filled', 0)} storey counts and {st.get('heights_filled', 0)} heights filled; sources "
+              f"{st.get('levels_filled', 0)} storey counts and {st.get('heights_filled', 0)} heights filled; "
+              + (f"newer than the laser scan ({nw.get('survey') or 'no survey'}): {nw['in_clusters']} buildings in "
+                 f"{nw['clusters']} neighbourhoods, {nw['stale_height_dropped']} stale heights dropped, "
+                 f"{nw['overture']} from Overture, {nw['default_levels']} default storeys; " if (nw := st.get("newer")) else "")
+              + "sources "
               + ", ".join(f"{k} {'ok' if v.get('ok') else 'failed'}" for k, v in st.get("sources", {}).items()))
         return out
     except Exception as e:
