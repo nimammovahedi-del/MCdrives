@@ -146,7 +146,7 @@ h2 { font: 400 40px/1 var(--display); margin: 0 0 4px; letter-spacing: .5px; }
 
   <section class="pane" id="levels"><div class="wrap">
     <h2>Levels</h2>
-    <p class="lead">33 chases in 6 districts. Each one is a real place, and the red marker is where the getaway car starts. Earn 4 stars in a district to open the next.</p>
+    <p class="lead">33 chases in 6 districts. Each one is a real place, and the red marker is where the getaway car starts. Every district is open: play them in any order.</p>
     <div id="lvlist"></div>
   </div></section>
 
@@ -204,7 +204,7 @@ const $ = id => document.getElementById(id);
 const stars = l => { try { return +(localStorage.getItem('cordon.' + l.id) || 0); } catch (e) { return 0; } };
 const dists = [...new Set(LV.map(l => l.d))];
 const dstars = d => LV.filter(l => l.d === d).reduce((t, l) => t + stars(l), 0);
-const open = d => { const i = dists.indexOf(d); return i <= 0 || dstars(dists[i - 1]) >= 4; };
+const open = d => true;
 const pad = n => String(n).padStart(2, '0');
 const starHtml = s => '<span class="st" aria-label="' + s + ' of 3 stars">' + '★'.repeat(s) + '<i>' + '★'.repeat(3 - s) + '</i></span>';
 
@@ -222,7 +222,7 @@ addEventListener('hashchange', () => show(location.hash.slice(1) || 'play'));
 function render() {
   const total = LV.reduce((t, l) => t + stars(l), 0); $('stars').textContent = total + ' / ' + LV.length * 3;
   $('rank').textContent = total >= 80 ? 'Chief of the county' : total >= 50 ? 'Watch commander' : total >= 25 ? 'Sergeant' : total >= 8 ? 'Patrol officer' : 'New on the desk';
-  const nx = LV.find(l => open(l.d) && stars(l) < 3) || LV[0];
+  const nx = LV.find(l => stars(l) === 0) || LV.find(l => stars(l) < 3) || LV[0];
   $('go').href = 'play/?level=' + nx.n; $('nimg').src = 'assets/levels/' + pad(nx.n) + '.jpg'; $('nname').textContent = (stars(nx) ? 'Continue: ' : total ? 'Next: ' : 'Start: ') + 'Level ' + nx.n + ', ' + nx.name; $('nsub').textContent = nx.d + ' · ' + nx.tier + ' · best answer ' + nx.par + ' roadblocks';
   $('lvlist').innerHTML = dists.map((d, i) => { const ok = open(d), ls = LV.filter(l => l.d === d);
     return '<div class="dist"><h3>' + d + '<small>' + (ok ? dstars(d) + ' of ' + ls.length * 3 + ' stars' : 'Locked. Earn 4 stars in ' + dists[i - 1] + ' to open it.') + '</small></h3><div class="grid">' + ls.map(l =>
