@@ -32,3 +32,29 @@ jobs:
           git init -q -b game-mock-data && git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Game mock data"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" game-mock-data
+  arena3d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arena: [balboa, woodbridge, costamesa]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: built/irvine
+          path: site
+          sparse-checkout: |
+            data
+            roads.json
+      - run: pip install numpy pillow scipy
+      - run: python tools/game/mock_data.py site areas/game-mock.json outdata
+        env:
+          ARENA3D: ${{ matrix.arena }}
+      - name: Push to a branch
+        run: |
+          cd outdata
+          git init -q -b "game-mock-3d-${{ matrix.arena }}" && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Game mock 3D data: ${{ matrix.arena }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "game-mock-3d-${{ matrix.arena }}"

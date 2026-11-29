@@ -1,12 +1,45 @@
 {
  "boards": [
-  {"name": "spectrum", "x": 35217, "z": 33666, "size": 768},
-  {"name": "fashion", "x": 22699, "z": 37309, "size": 768},
-  {"name": "southcoast", "x": 21389, "z": 28926, "size": 768}
+  {
+   "name": "spectrum",
+   "x": 35217,
+   "z": 33666,
+   "size": 768
+  },
+  {
+   "name": "fashion",
+   "x": 22699,
+   "z": 37309,
+   "size": 768
+  },
+  {
+   "name": "southcoast",
+   "x": 21389,
+   "z": 28926,
+   "size": 768
+  }
  ],
  "arenas": [
-  {"name": "balboa", "x": 21360, "z": 38266, "size": 5120},
-  {"name": "woodbridge", "x": 29700, "z": 30490, "size": 5120},
-  {"name": "costamesa", "x": 21389, "z": 28926, "size": 5120}
+  {
+   "name": "balboa",
+   "x": 21360,
+   "z": 38266,
+   "size": 5120,
+   "radius": 2300
+  },
+  {
+   "name": "woodbridge",
+   "x": 29700,
+   "z": 30490,
+   "size": 5120,
+   "radius": 2300
+  },
+  {
+   "name": "costamesa",
+   "x": 21389,
+   "z": 28926,
+   "size": 5120,
+   "radius": 2300
+  }
  ]
 }

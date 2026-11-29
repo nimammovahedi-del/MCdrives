@@ -92,7 +92,7 @@ def classes(top, g):
 
 def window(x0, z0, n):
     """top keys (with each pack's dy added) and drivable heights over world columns [x0, x0+n) x [z0, z0+n)"""
-    top = np.full((n, n), NONE, np.int64); drv = np.full((n, n), -1, np.float32); used = []
+    top = np.full((n, n), NONE, np.int64); drv = np.full((n, n), -1, np.float32); dhi = np.full((n, n), -1, np.float32); used = []
     for p in meta["packs"]:
         ax, az, bx, bz = max(p["x"], x0), max(p["z"], z0), min(p["x"] + PK, x0 + n), min(p["z"] + PK, z0 + n)
         if ax >= bx or az >= bz: continue
@@ -106,14 +106,15 @@ def window(x0, z0, n):
         h = np.where(h >= 0, h + p["dy"], -1)
         sl = (slice(az - p["z"], bz - p["z"]), slice(ax - p["x"], bx - p["x"])); dl = (slice(az - z0, bz - z0), slice(ax - x0, bx - x0))
         tt = t[sl]; keep = tt != NONE
-        top[dl] = np.where(keep, tt, top[dl]); drv[dl] = np.where(keep & (h[0][sl] >= 0), h[0][sl], drv[dl])
-    return top, drv, used
+        top[dl] = np.where(keep, tt, top[dl]); drv[dl] = np.where(keep & (h[0][sl] >= 0), h[0][sl], drv[dl]); dhi[dl] = np.where(keep & (h[1][sl] >= 0), h[1][sl], dhi[dl])
+    return top, drv, dhi, used
 
 
 info = {"area": meta.get("name"), "minx": MX, "minz": MZ, "boards": [], "arenas": []}
-for b in cfg.get("boards", []):
+ONLY = os.environ.get("ARENA3D")
+for b in ([] if ONLY else cfg.get("boards", [])):
     n = int(b["size"]); x0, z0 = int(b["x"] - MX - n / 2), int(b["z"] - MZ - n / 2)
-    top, drv, used = window(x0, z0, n)
+    top, drv, _dhi, used = window(x0, z0, n)
     has = top != NONE
     if not has.any(): print("board", b["name"], "is empty"); continue
     m = np.where(has, top & 255, 0); y = np.where(has, (top >> 8) / 16.0, 0)
@@ -127,7 +128,7 @@ for b in cfg.get("boards", []):
     print("board", b["name"], "cover %.2f" % has.mean(), "height", ymin, y[has].max(), len(used), "packs")
 
 mid = meta.get("map", {}).get("illus", {})
-for a in cfg.get("arenas", []):
+for a in ([] if ONLY else cfg.get("arenas", [])):
     n = int(a["size"]); s = mid.get("mscale", 4); x0, z0 = int(a["x"] - MX - n / 2), int(a["z"] - MZ - n / 2)
     img = Image.new("RGBA", (n // s, n // s), (0, 0, 0, 0)); cnt = 0
     for f, px, pz in mid.get("mid", []):
@@ -139,4 +140,35 @@ for a in cfg.get("arenas", []):
     img.save(f"{out}/{a['name']}_map.png", optimize=True)
     info["arenas"].append({**a, "x0": x0 + MX, "z0": z0 + MZ, "scale": s, "tiles": cnt})
     print("arena", a["name"], cnt, "tiles")
+
+# ---- a whole arena as a 3D world: detail tiles at 1 block per column and one coarse layer at 4
+for a in [a for a in cfg.get("arenas", []) if a["name"] == ONLY]:
+    n = int(a["size"]); x0, z0 = int(a["x"] - MX - n / 2), int(a["z"] - MZ - n / 2); R = a.get("radius", n / 2)
+    top, drv, dhi, used = window(x0, z0, n)
+    has = top != NONE
+    m = np.where(has, top & 255, 0); y = np.where(has, (top >> 8) / 16.0, 0).astype(np.float32); del top
+    ymin = float(np.percentile(y[has], 0.5)) if has.any() else 0.0
+    H = (np.clip(np.round(y - ymin), 0, 255) * has).astype(np.uint8)
+    rgb = (RGB[m] * has[..., None]).astype(np.uint8); del m, y
+    TS = 512; tiles = []
+    for j in range(n // TS):
+        for i in range(n // TS):
+            cx, cz = (i + 0.5) * TS - n / 2, (j + 0.5) * TS - n / 2
+            if np.hypot(cx, cz) > R + TS * 0.75: continue
+            sl = (slice(j * TS, (j + 1) * TS), slice(i * TS, (i + 1) * TS))
+            if not has[sl].any(): continue
+            Image.fromarray(np.vstack([rgb[sl], np.repeat(H[sl][..., None], 3, 2)])).save(f"{out}/d_{i}_{j}.png", optimize=True)
+            tiles.append([i, j])
+    S4 = 4; k = n // S4
+    hs = H.reshape(k, S4, k, S4).transpose(0, 2, 1, 3).reshape(k, k, 16).astype(np.float32)
+    cs = rgb.reshape(k, S4, k, S4, 3).transpose(0, 2, 1, 3, 4).reshape(k, k, 16, 3).astype(np.float32)
+    o = np.argsort(hs, 2); hsort = np.take_along_axis(hs, o, 2); csort = np.take_along_axis(cs, o[..., None], 2)
+    Image.fromarray(np.round(hsort[..., 8:].mean(2)).astype(np.uint8)).save(f"{out}/lod_h.png", optimize=True)
+    Image.fromarray(np.round(hsort[..., :8].mean(2)).astype(np.uint8)).save(f"{out}/lod_low.png", optimize=True)
+    Image.fromarray(csort[..., 8:, :].mean(2).astype(np.uint8)).save(f"{out}/lod_top.png", optimize=True)
+    for nm, d in (("lod_drv", drv), ("lod_drvhi", dhi)):
+        ok = (d >= 0); v = np.where(ok, d + 1 - ymin, 0).reshape(k, S4, k, S4); c = ok.reshape(k, S4, k, S4).sum((1, 3))
+        Image.fromarray(np.where(c > 0, np.clip(np.round(v.sum((1, 3)) / np.maximum(c, 1)), 1, 255), 0).astype(np.uint8)).save(f"{out}/{nm}.png", optimize=True)
+    info["arena3d"] = {**a, "x0": x0 + MX, "z0": z0 + MZ, "ymin": ymin, "tiles": tiles, "tile": TS, "lod": S4, "cover": float(has.mean()), "packs": len(used)}
+    print("arena3d", a["name"], len(tiles), "tiles", len(used), "packs", "cover %.2f" % has.mean())
 json.dump(info, open(f"{out}/info.json", "w"), indent=1)
