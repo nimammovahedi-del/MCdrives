@@ -70,9 +70,11 @@ function pick3(e) { const r = renderer.domElement.getBoundingClientRect(), v = n
   if (d.y >= -0.01) return null; let t = Math.max(0, (o.y - 260) / -d.y);
   for (; t < 20000; t += 3) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y < -5) break; if (x >= 0 && z >= 0 && x < SIZE && z < SIZE && y <= lodAt(W.lodLow, x | 0, z | 0) + 2) return [x, z]; } return null; }
 // the junction nearest the pointer on screen, so tall buildings and tilt never push the choice sideways
-function pickNode(e) { const hit = pick3(e); if (!hit) return -1; const r = renderer.domElement.getBoundingClientRect(), mx2 = e.clientX - r.left, my = e.clientY - r.top, d = camera.position.distanceTo(controls.target), v = new THREE.Vector3(); let best = -1, bd = 30;
+function pickNode(e) { const hit = pick3(e); if (!hit) return -1; const r = renderer.domElement.getBoundingClientRect(), mx2 = e.clientX - r.left, my = e.clientY - r.top, d = camera.position.distanceTo(controls.target), v = new THREE.Vector3(); let best = -1, bd = touchMode ? 46 : 30;
   for (const n of around(hit[0] | 0, hit[1] | 0, Math.max(40, Math.min(220, d * 0.05)))) { if (A.exit[n]) continue; const p = P3(n); v.set(p[0], p[1], p[2]).project(camera); const px = Math.hypot((v.x + 1) / 2 * r.width - mx2, (1 - v.y) / 2 * r.height - my) - (A.uadj[n].length > 4 ? 6 : 0); if (px < bd) { bd = px; best = n; } } return best; }
-let fly = null, lastPtr = null, repick = 0, tipTick = 0;
+let fly = null, lastPtr = null, repick = 0, tipTick = 0, touchMode = false, fingers = 0, multi = false;
+const clearPick = () => { hover = -1; hoverInfo = null; $('pick').style.display = 'none'; $('pick').dataset.h = ''; };
+addEventListener('pointerdown', e => { const t = e.pointerType === 'touch' || e.pointerType === 'pen'; if (t !== touchMode) { touchMode = t; document.body.classList.toggle('touch', t); if (!t) clearPick(); } }, true);
 function homeView() { fly = null; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); }
 function flyTo(x, z, dist) { const t = controls.target.clone(), p = camera.position.clone(), nt = new THREE.Vector3(x, groundY(x | 0, z | 0), z), dir = p.clone().sub(t).normalize().multiplyScalar(dist ?? p.distanceTo(t)); fly = { t0: performance.now(), t, p, nt, np: nt.clone().add(dir) }; }
 function init3d() {
@@ -85,24 +87,30 @@ function init3d() {
   camera = new THREE.PerspectiveCamera(40, 1, 5, 30000); controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }; controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
   controls.screenSpacePanning = false; controls.maxPolarAngle = 1.3; controls.minDistance = 120; controls.maxDistance = 9000; controls.enableDamping = true; controls.zoomSpeed = 2.6;
-  const fit = () => { const r = $('world').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); sizeMap(); }; addEventListener('resize', fit); fit();
+  const fit = () => { const r = $('world').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); sizeMap(); }; addEventListener('resize', fit); fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe($('world'));
   const el = renderer.domElement; let down = null;
-  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; fly = null; });
-  el.addEventListener('pointermove', e => { lastPtr = e; if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
+  el.addEventListener('pointerdown', e => { fingers++; if (fingers > 1) multi = true; else { multi = false; down = [e.clientX, e.clientY]; } fly = null; });
+  el.addEventListener('pointercancel', () => { fingers = 0; down = null; });
+  el.addEventListener('pointermove', e => { if (touchMode) return; lastPtr = e; if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
   // zooming in heads for the spot under the pointer, and the choice under the pointer is found again whenever the view moves
   el.addEventListener('wheel', e => { fly = null; if (e.deltaY < 0 && W.name) { const h = pick3(e); if (h) { const dx = (h[0] - controls.target.x) * 0.22, dz = (h[1] - controls.target.z) * 0.22; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } } repick = 2; }, { capture: true, passive: true });
   controls.addEventListener('change', () => { if (!repick) repick = 1; });
   el.addEventListener('dblclick', e => { const h = pick3(e); if (h) flyTo(h[0], h[1], Math.max(300, camera.position.distanceTo(controls.target) * 0.45)); });
-  el.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && e.button === 0 && hover >= 0) send(hover, hoverInfo); down = null; });
-  el.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; lastPtr = null; });
+  el.addEventListener('pointerup', e => { fingers = Math.max(0, fingers - 1);
+    // a finger tap picks the junction and shows what a block there would do; the card's button places it
+    if (touchMode) { if (!fingers) { if (down && !multi && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 12 && S && W.name && !ended) setHover(pickNode(e), e); down = null; } return; }
+    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && e.button === 0 && hover >= 0) send(hover, hoverInfo); down = null; });
+  el.addEventListener('pointerleave', () => { if (touchMode) return; $('tip').style.display = 'none'; hover = -1; lastPtr = null; });
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
-function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; hoverInfo = null; } if (n < 0 || ended) { tip.style.display = 'none'; return; }
+function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; hoverInfo = null; } if (n < 0 || ended) { tip.style.display = 'none'; if (touchMode) clearPick(); return; }
   if (!hoverInfo) hoverInfo = preview(n);
   const h = hoverInfo, r = $('world').getBoundingClientRect(), shut = S.blocks.some(b => b.n === n), going = S.units.some(u => u.target === n && u.state === 'moving'); let body;
   if (shut) body = 'Already closed'; else if (going) body = 'A unit is on its way here'; else if (!h.unit) body = '<span class="bad">No free unit</span>'; else { const m = h.car - (S.t + h.eta), now = S.zone.open;
     body = 'Unit ' + h.unit.id + ' gets here in ' + secs(h.eta) + '<br>' + (!isFinite(h.car) ? '<span class="good">The car cannot reach this</span>' : h.seen <= S.t ? '<span class="warn">The car may already be past here</span>' : m > 0.5 ? '<span class="good">Beats the car by ' + secs(m) + '</span>' : '<span class="bad">Too slow: the car could pass ' + secs(m) + ' earlier</span>') +
       '<br>' + (h.after < now ? 'Ways out: ' + now + ' → <span class="good">' + h.after + '</span>' : isFinite(h.afterEsc) && h.afterEsc - S.zone.esc > 3 ? '<span class="good">Holds the car up by ' + secs(h.afterEsc - S.zone.esc) + '</span>' : 'Closes no way out on its own'); }
+  if (touchMode) { const can = !shut && !going && h.unit, html = '<b>' + (A.nm[n] || 'Junction') + '</b><br>' + body + '<div class="ctl">' + (can ? '<button class="on" id="pk1">Send unit ' + h.unit.id + ' here</button>' : '<button disabled>Nothing to send</button>') + '<button id="pk2">Cancel</button></div>', pk = $('pick');
+    if (pk.dataset.h !== html) { pk.dataset.h = html; pk.innerHTML = html; if (can) $('pk1').onclick = () => { const m = hover, i = hoverInfo; clearPick(); send(m, i); }; $('pk2').onclick = clearPick; } pk.style.display = 'block'; $('toast').style.display = 'none'; tip.style.display = 'none'; return; }
   tip.innerHTML = '<b>' + (A.nm[n] || 'Junction') + '</b><br>' + body; tip.style.display = 'block'; tip.style.left = Math.max(4, Math.min(r.width - 270, e.clientX - r.left + 16)) + 'px'; tip.style.top = Math.max(4, Math.min(r.height - 90, e.clientY - r.top + 16)) + 'px'; }
 
 // =============================================================== the paper map, small in the corner or opened large
@@ -133,17 +141,19 @@ function drawMap() {
   M.s = s; M.off = off;
 }
 const mapWorld = e => { const r = mc.getBoundingClientRect(); return [(e.clientX - r.left - M.off) / M.s, (e.clientY - r.top - M.off) / M.s]; };
-mc.addEventListener('pointermove', e => { if (!S || !$('mapbox').classList.contains('open')) return; const [x, z] = mapWorld(e); let n = nearest(x | 0, z | 0, Math.min(120, 14 / M.s)); if (n >= 0 && A.exit[n]) n = -1; setHover(n, e); });
-mc.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; });
-mc.addEventListener('click', e => { if (!S) return; const [x, z] = mapWorld(e); if ($('mapbox').classList.contains('open')) { if (hover >= 0) send(hover, hoverInfo); } else flyTo(Math.max(0, Math.min(SIZE - 1, x)), Math.max(0, Math.min(SIZE - 1, z)), Math.min(1300, camera.position.distanceTo(controls.target))); });
-function toggleMap() { const o = $('mapbox').classList.toggle('open'); $('mapbtn').textContent = o ? 'Close map' : 'Open map'; $('maplabel').textContent = o ? 'Map: click a junction to send a unit' : 'Map: click to look there'; sizeMap(); }
-$('mapbtn').onclick = toggleMap;
+mc.addEventListener('pointermove', e => { if (touchMode || !S || !$('mapbox').classList.contains('open')) return; const [x, z] = mapWorld(e); let n = nearest(x | 0, z | 0, Math.min(120, 14 / M.s)); if (n >= 0 && A.exit[n]) n = -1; setHover(n, e); });
+mc.addEventListener('pointerleave', () => { if (touchMode) return; $('tip').style.display = 'none'; hover = -1; });
+mc.addEventListener('click', e => { if (!S) return; const [x, z] = mapWorld(e); if ($('mapbox').classList.contains('open')) { if (touchMode) { let n = nearest(x | 0, z | 0, Math.min(160, 22 / M.s)); if (n >= 0 && A.exit[n]) n = -1; if (!ended) setHover(n, e); } else if (hover >= 0) send(hover, hoverInfo); } else flyTo(Math.max(0, Math.min(SIZE - 1, x)), Math.max(0, Math.min(SIZE - 1, z)), Math.min(1300, camera.position.distanceTo(controls.target))); });
+function toggleMap() { const o = $('mapbox').classList.toggle('open'); $('mapbtn').textContent = o ? 'Close map' : 'Open map'; $('maplabel').textContent = o ? (TOUCH ? 'Map: tap a junction' : 'Map: click a junction to send a unit') : 'Map: click to look there'; sizeMap(); }
+if (TOUCH) { $('hint').textContent = 'Drag with one finger to slide the view, pinch to zoom, turn with two fingers. Tap a junction, then Send, to place a roadblock.'; $('unithint').textContent = 'Tap a unit to choose who goes next. Tap one that is driving to call it back.'; }
+$('mapbtn').onclick = toggleMap; $('fmap').onclick = toggleMap; $('fhome').onclick = () => homeView();
+$('more').onclick = () => { const o = document.body.classList.toggle('more'); $('more').textContent = o ? 'Less' : 'More'; $('more').classList.toggle('on', o); };
 
 // =============================================================== run
 function frame(now) { requestAnimationFrame(frame); if (!S || !W.name || W.name !== A.name) return;
-  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; for (let g = dt * 3 * speed * auto; g > 1e-6 && running; g -= 0.1) step(Math.min(0.1, g)); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
+  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; for (let g = dt * 3 * speed * auto; g > 1e-6 && running; g -= 0.1) step(Math.min(0.1, g)); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (touchMode) setHover(hover, null); else if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
   if (fly) { const k = Math.min(1, (now - fly.t0) / 700), s = k * k * (3 - 2 * k); controls.target.lerpVectors(fly.t, fly.nt, s); camera.position.lerpVectors(fly.p, fly.np, s); if (k >= 1) fly = null; }
-  controls.update(); if (repick) { repick = 0; if (lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
+  controls.update(); if (repick) { repick = 0; if (!touchMode && lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.code === 'Home' || e.key === 'h' || e.key === 'H') homeView(); if (e.key === 'm' || e.key === 'M') toggleMap(); });
 $('go').onclick = () => { if (ended) $('over').style.display = 'grid'; else toggle(); }; $('again').onclick = () => newGame(SCEN.indexOf(SC)); $('heli').onclick = heli; $('maplabel').textContent = 'Map: click to look there';
 $('fast').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('fast').textContent = 'Speed: ' + ({ 1: 'normal', 2: 'fast', 0.5: 'slow' })[speed]; };
