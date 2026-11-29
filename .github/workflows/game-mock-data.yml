@@ -1,0 +1,34 @@
+name: Game mock data
+
+# Cuts small pieces of the built map (areas/game-mock.json) for game mock-ups and pushes them to the branch
+# game-mock-data. Reads the world data from where the site keeps it (meta.base).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-0catrm]
+    paths: [areas/game-mock.json, tools/game/mock_data.py, .github/workflows/game-mock-data.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: built/irvine
+          path: site
+          sparse-checkout: |
+            data
+            roads.json
+      - run: pip install numpy pillow scipy
+      - run: python tools/game/mock_data.py site areas/game-mock.json outdata
+      - name: Push to a branch
+        run: |
+          cd outdata
+          git init -q -b game-mock-data && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Game mock data"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" game-mock-data
