@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OC Lockdown: seal the streets of Orange County</title>
+<meta name="description" content="A roadblock strategy game on the real streets of Orange County, rebuilt in blocks. 33 chases in 6 districts. Free, in your browser.">
+<meta property="og:title" content="OC Lockdown">
+<meta property="og:description" content="A getaway car is loose on the real roads of Orange County. Close every way out before it reaches one.">
+<meta property="og:image" content="assets/hero/laguna.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #17191d; --side: #111316; --bar: #1f2227; --card: #23262b; --line: #3a3f47; --ink: #eef0f2; --dim: #9aa1ab; --amber: #f4c430; --amber-d: #b88d0f; --blue: #3d8bff; --red: #e5484d; --ok: #46c06a;
+  --display: "Jersey 10", "Courier New", monospace; --body: "Chakra Petch", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); display: grid; grid-template-columns: 250px 1fr; overflow: hidden; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* ---------- sidebar */
+#side { background: var(--side); display: flex; flex-direction: column; padding: 14px 0; min-height: 0; }
+.me { display: flex; gap: 10px; align-items: center; padding: 6px 18px 18px; }
+.badge { width: 38px; height: 38px; background: var(--blue); display: grid; place-items: center; font: 400 26px/1 var(--display); color: #fff; box-shadow: inset -4px -4px 0 rgba(0,0,0,.25), inset 4px 4px 0 rgba(255,255,255,.18); }
+.me b { display: block; font-weight: 600; } .me span { color: var(--dim); font-size: 13px; }
+.item { display: flex; gap: 12px; align-items: center; padding: 11px 18px; text-decoration: none; border-left: 4px solid transparent; color: var(--dim); background: none; border-top: 0; border-right: 0; border-bottom: 0; width: 100%; text-align: left; }
+.item:hover { color: var(--ink); background: rgba(255,255,255,.04); }
+.item.on { border-left-color: var(--amber); color: var(--ink); }
+.item small { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); line-height: 1.2; }
+.item b { font-weight: 600; line-height: 1.2; display: block; }
+.ico { width: 34px; height: 34px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
+.ico i { display: block; }
+#side .grow { flex: 1; }
+
+/* ---------- main column */
+#main { display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
+header { padding: 16px 28px 0; background: var(--bar); }
+header .t { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; }
+.tabs { display: flex; gap: 30px; margin-top: 8px; flex-wrap: wrap; }
+.tabs button { background: none; border: 0; padding: 4px 0 10px; color: var(--dim); font-size: 16px; border-bottom: 3px solid transparent; }
+.tabs button:hover { color: var(--ink); }
+.tabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--amber); }
+.pane { display: none; min-height: 0; overflow: auto; }
+.pane.on { display: block; }
+
+/* ---------- play pane */
+#play.on { display: grid; grid-template-rows: 1fr auto; overflow: hidden; }
+#hero { position: relative; overflow: hidden; background: #0c0d0f; min-height: 0; }
+#hero img { position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; opacity: 0; transition: opacity 1.6s ease; animation: drift 26s ease-in-out infinite alternate; }
+#hero img.on { opacity: 1; }
+#hero img:nth-child(even) { animation-direction: alternate-reverse; }
+@keyframes drift { from { transform: translate(-1.6%, -1.2%) scale(1); } to { transform: translate(1.6%, 1.2%) scale(1.05); } }
+#hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(12,13,15,.55) 0%, rgba(12,13,15,0) 34%, rgba(12,13,15,0) 62%, rgba(12,13,15,.7) 100%); pointer-events: none; }
+#logo { position: absolute; left: 0; right: 0; top: 7%; text-align: center; z-index: 2; pointer-events: none; }
+#logo h1 { margin: 0; font: 400 clamp(64px, 11vw, 150px)/.8 var(--display); letter-spacing: 3px; color: #fff; text-shadow: 0 5px 0 #0c0d0f, 5px 0 0 #0c0d0f, -5px 0 0 #0c0d0f, 0 -5px 0 #0c0d0f, 0 11px 0 rgba(0,0,0,.45); }
+#logo h1 em { font-style: normal; color: var(--amber); }
+#logo p { margin: 12px 0 0; font: 600 clamp(13px, 1.5vw, 18px) var(--body); letter-spacing: .22em; text-transform: uppercase; text-shadow: 0 2px 6px #000; }
+#where { position: absolute; right: 18px; bottom: 16px; z-index: 2; background: rgba(17,19,22,.85); border-left: 4px solid var(--amber); padding: 5px 12px; font-size: 13px; }
+#where b { font: 400 22px/1 var(--display); letter-spacing: .5px; display: block; }
+#bar { background: var(--bar); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 22px; height: 84px; position: relative; }
+#next { display: flex; gap: 12px; align-items: center; min-width: 0; }
+#next img { width: 46px; height: 46px; border: 2px solid var(--line); }
+#next b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #next span { color: var(--dim); font-size: 13px; }
+#go { font: 400 44px/1 var(--display); letter-spacing: 3px; color: #17191d; background: var(--amber); border: 0; width: min(380px, 38vw); height: 78px; margin-top: -26px; position: relative; z-index: 3; box-shadow: inset 0 -8px 0 var(--amber-d), inset 0 5px 0 rgba(255,255,255,.45), 0 0 0 4px #0c0d0f; text-decoration: none; display: grid; place-items: center; }
+#go:hover { filter: brightness(1.08); } #go:active { box-shadow: inset 0 -3px 0 var(--amber-d), 0 0 0 4px #0c0d0f; padding-top: 5px; }
+#tot { justify-self: end; text-align: right; color: var(--dim); font-size: 13px; } #tot b { font: 400 26px/1 var(--display); color: var(--amber); display: block; letter-spacing: 1px; }
+
+/* ---------- content panes */
+.wrap { max-width: 1120px; margin: 0 auto; padding: 22px 28px 40px; }
+h2 { font: 400 40px/1 var(--display); margin: 0 0 4px; letter-spacing: .5px; }
+.lead { color: var(--dim); margin: 0 0 18px; max-width: 70ch; }
+.dist { margin-top: 22px; }
+.dist h3 { font: 400 30px/1 var(--display); margin: 0 0 10px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; letter-spacing: .5px; }
+.dist h3 small { font: 400 13px var(--body); color: var(--dim); letter-spacing: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.lv { background: var(--card); border: 2px solid var(--line); text-decoration: none; display: block; position: relative; }
+.lv:hover { border-color: var(--amber); }
+.lv img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+.lv .n { position: absolute; left: 0; top: 0; background: var(--amber); color: #17191d; font: 400 24px/1 var(--display); padding: 3px 9px 2px; }
+.lv .live { position: absolute; right: 0; top: 0; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .1em; padding: 3px 7px; }
+.lv .b { padding: 8px 10px 9px; }
+.lv b { display: block; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv .m { color: var(--dim); font-size: 12.5px; display: flex; justify-content: space-between; margin-top: 3px; }
+.st { color: var(--amber); letter-spacing: 1px; } .st i { color: var(--line); font-style: normal; }
+.lv.locked { pointer-events: none; } .lv.locked img { filter: grayscale(1) brightness(.45); } .lv.locked .n { background: var(--line); color: var(--dim); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.card { background: var(--card); border: 2px solid var(--line); border-bottom-width: 5px; padding: 14px 16px 15px; }
+.card .k { font: 400 30px/1 var(--display); color: var(--amber); }
+.card h4 { margin: 2px 0 4px; font-size: 16px; }
+.card p { margin: 0; color: var(--dim); font-size: 14px; }
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.num { background: var(--side); border-left: 4px solid var(--blue); padding: 10px 14px; } .num b { font: 400 40px/1 var(--display); display: block; } .num span { color: var(--dim); font-size: 13px; }
+.key { display: grid; gap: 6px; margin-top: 16px; font-size: 14px; } .key div { display: flex; gap: 10px; align-items: center; } .key i { width: 34px; height: 8px; flex: none; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 16px 0; } .strip img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; border: 2px solid var(--line); }
+.foot { color: var(--dim); font-size: 12.5px; margin-top: 26px; border-top: 1px solid var(--line); padding-top: 12px; }
+.plain { background: none; border: 2px solid var(--line); padding: 7px 14px; }
+.plain:hover { border-color: var(--red); }
+
+@media (max-width: 820px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow: auto; height: auto; }
+  #side { flex-direction: row; padding: 0; overflow-x: auto; } .me, #side .grow { display: none; } .item { border-left: 0; border-bottom: 4px solid transparent; padding: 10px 14px; width: auto; white-space: nowrap; } .item.on { border-bottom-color: var(--amber); }
+  #main { min-height: 100vh; } header { padding: 12px 16px 0; } .tabs { gap: 18px; } .wrap { padding: 16px; }
+  #play.on { min-height: 78vh; } #bar { grid-template-columns: 1fr; height: auto; padding: 0 16px 14px; gap: 10px; } #go { width: 100%; } #tot { justify-self: start; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) { #hero img { animation: none; transition: none; } }
+</style>
+</head>
+<body>
+<nav id="side" aria-label="Games">
+  <div class="me"><div class="badge">OC</div><div><b>Dispatcher</b><span id="rank">New on the desk</span></div></div>
+  <button class="item on" data-go="play"><span class="ico" id="ico1"></span><span><small>OC Lockdown</small><b>Orange County</b></span></button>
+  <a class="item" href="https://mcmaps.pages.dev" target="_blank" rel="noopener"><span class="ico" id="ico2"></span><span><small>Map Craft</small><b>Drive the map</b></span></a>
+  <div class="grow"></div>
+  <button class="item" data-go="made"><span class="ico" id="ico3"></span><span><b>How it was made</b></span></button>
+</nav>
+<div id="main">
+  <header>
+    <div class="t">OC Lockdown: Orange County</div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="play" class="on">Play</button>
+      <button role="tab" data-tab="levels">Levels</button>
+      <button role="tab" data-tab="how">How to play</button>
+      <button role="tab" data-tab="made">How it was made</button>
+    </div>
+  </header>
+
+  <section class="pane on" id="play">
+    <div id="hero">
+      <img src="assets/hero/laguna.jpg" alt="" data-n="Laguna Beach" class="on">
+      <img src="assets/hero/spectrum.jpg" alt="" data-n="Irvine Spectrum" loading="lazy">
+      <img src="assets/hero/balboa.jpg" alt="" data-n="Newport Harbor" loading="lazy">
+      <img src="assets/hero/woodbridge.jpg" alt="" data-n="Woodbridge" loading="lazy">
+      <img src="assets/hero/turtlerock.jpg" alt="" data-n="Turtle Rock" loading="lazy">
+      <img src="assets/hero/costamesa.jpg" alt="" data-n="Costa Mesa" loading="lazy">
+      <div id="logo"><h1>OC <em>LOCKDOWN</em></h1><p>Seal the streets of Orange County</p></div>
+      <div id="where">District<b id="wname">Laguna Beach</b></div>
+    </div>
+    <div id="bar">
+      <div id="next"><img id="nimg" src="assets/levels/01.jpg" alt=""><div style="min-width:0"><b id="nname">Level 1</b><span id="nsub"></span></div></div>
+      <a id="go" href="play/?level=1">PLAY</a>
+      <div id="tot"><b id="stars">0 / 99</b>stars earned</div>
+    </div>
+  </section>
+
+  <section class="pane" id="levels"><div class="wrap">
+    <h2>Levels</h2>
+    <p class="lead">33 chases in 6 districts. Each one is a real place, and the red marker is where the getaway car starts. Earn 4 stars in a district to open the next.</p>
+    <div id="lvlist"></div>
+  </div></section>
+
+  <section class="pane" id="how"><div class="wrap">
+    <h2>How to play</h2>
+    <p class="lead">A getaway car has just left a robbery. You cannot see it. You have patrol cars, a map and a few minutes. Close every road out before it finds one.</p>
+    <div class="cards">
+      <div class="card"><div class="k">1</div><h4>Read the red</h4><p>The red on the roads is everywhere the car could be right now. It spreads at the speed a car can really drive each road.</p></div>
+      <div class="card"><div class="k">2</div><h4>Point at a junction</h4><p>You see which patrol car would go, whether it beats the getaway car there, and what the roadblock would close.</p></div>
+      <div class="card"><div class="k">3</div><h4>Click to send</h4><p>The patrol car drives there on the real roads. When it arrives, the whole road is closed at that spot.</p></div>
+      <div class="card"><div class="k">4</div><h4>Watch the banner</h4><p>It tells you the fewest roadblocks that can still seal the area, and which way out the car could reach soonest.</p></div>
+      <div class="card"><div class="k">5</div><h4>Use what you hear</h4><p>Cameras and patrol cars report the getaway car when it passes. Each report shrinks the red. One helicopter sweep per chase finds it once.</p></div>
+      <div class="card"><div class="k">6</div><h4>Seal it for three stars</h4><p>Close every way out with no more roadblocks than the best possible answer. A lucky catch with roads still open earns one star.</p></div>
+    </div>
+    <div class="key">
+      <div><i style="background:#32353c"></i>Dark asphalt: a road the car can drive</div>
+      <div><i style="background:var(--red)"></i>Where the car could be right now</div>
+      <div><i style="background:#96878a"></i>Cut off: no way out from here</div>
+      <div><i style="background:var(--amber)"></i>Closed by a roadblock</div>
+      <div><i style="background:var(--blue)"></i>A patrol car on its way</div>
+      <div><i style="background:#fff"></i>Camera: reports the car if it passes</div>
+    </div>
+    <p class="foot">Controls: drag to slide the view, right-drag to turn it, scroll to zoom toward the pointer, double-click to fly somewhere. M opens the map, Space pauses, H resets the view. Built for a computer with a mouse.</p>
+  </div></section>
+
+  <section class="pane" id="made"><div class="wrap">
+    <h2>How it was made</h2>
+    <p class="lead">Nothing in OC Lockdown is drawn by hand. The world, the roads and the levels all come from public data about the real Orange County, California.</p>
+    <div class="nums">
+      <div class="num"><b>33</b><span>chases</span></div>
+      <div class="num"><b>6</b><span>districts</span></div>
+      <div class="num"><b>5 km</b><span>across, each district</span></div>
+      <div class="num"><b>1 m</b><span>blocks up close</span></div>
+      <div class="num"><b id="roadn">82,000</b><span>road segments</span></div>
+    </div>
+    <div class="strip">
+      <img src="assets/hero/spectrum.jpg" alt="Irvine Spectrum rebuilt in blocks, seen from above" loading="lazy">
+      <img src="assets/hero/balboa.jpg" alt="Newport Harbor rebuilt in blocks" loading="lazy">
+      <img src="assets/hero/turtlerock.jpg" alt="Turtle Rock rebuilt in blocks" loading="lazy">
+    </div>
+    <div class="cards">
+      <div class="card"><h4>A real county, in blocks</h4><p>The world comes from Map Craft, which rebuilds Orange County one metre at a time from public maps, aerial photos and height scans. Every building, lake and hill is where it really is.</p></div>
+      <div class="card"><h4>Real roads, real speeds</h4><p>The getaway car and the patrol cars drive the actual street network, with one-way streets, bridges and ramps. Freeways are fast and parking aisles are slow, as they are in life.</p></div>
+      <div class="card"><h4>Three sizes of block</h4><p>From high up the world is drawn in 8 metre blocks, then 4, then 1 as you come down, so it stays blocky at every height and still loads quickly.</p></div>
+      <div class="card"><h4>Levels chosen by a solver</h4><p>A program works out the fewest roadblocks that can seal each starting point, with patrol cars that must arrive in time. About 210 starting points were graded and 33 were kept. That number is the par.</p></div>
+      <div class="card"><h4>Tested by simulated play</h4><p>About 2,500 chases were played by programs with different habits, from random to careful. They found a rule that let one lucky block win, and a getaway car that was too predictable. Both were fixed.</p></div>
+      <div class="card"><h4>Geography sets the difficulty</h4><p>Water, hills and gated streets leave few ways out, so Woodbridge and Laguna Canyon are gentle. A grid like Costa Mesa has dozens, and every second of delay adds more.</p></div>
+    </div>
+    <p class="foot">Road and place data © OpenStreetMap contributors. OC Lockdown is a free hobby project and is not affiliated with any police department or city. Your stars are stored only in this browser. <button class="plain" id="reset">Reset my progress</button></p>
+  </div></section>
+</div>
+<script>
+const LV = [{"id":"woodbridge-9110-0","n":1,"name":"Fairlake","d":"Woodbridge","tier":"Easy","par":2,"head":0,"live":0},{"id":"woodbridge-10213-0","n":2,"name":"Springbrook North","d":"Woodbridge","tier":"Easy","par":2,"head":0,"live":0},{"id":"woodbridge-9722-0","n":3,"name":"Whistling Swan","d":"Woodbridge","tier":"Medium","par":3,"head":0,"live":0},{"id":"woodbridge-11139-0","n":4,"name":"North Cove","d":"Woodbridge","tier":"Medium","par":3,"head":0,"live":1},{"id":"woodbridge-7385-25","n":5,"name":"Blue Lake South","d":"Woodbridge","tier":"Medium","par":3,"head":25,"live":0},{"id":"woodbridge-6859-25","n":6,"name":"Fairdawn","d":"Woodbridge","tier":"Medium","par":3,"head":25,"live":0},{"id":"turtlerock-4993-0","n":7,"name":"Hillcrest","d":"Turtle Rock","tier":"Easy","par":2,"head":0,"live":0},{"id":"turtlerock-5163-0","n":8,"name":"Sierra Isabelle Road","d":"Turtle Rock","tier":"Easy","par":2,"head":0,"live":0},{"id":"turtlerock-4391-25","n":9,"name":"Minaret","d":"Turtle Rock","tier":"Easy","par":2,"head":25,"live":0},{"id":"turtlerock-4505-0","n":10,"name":"Summit Park Drive","d":"Turtle Rock","tier":"Medium","par":3,"head":0,"live":0},{"id":"turtlerock-7019-25","n":11,"name":"Morningside","d":"Turtle Rock","tier":"Medium","par":3,"head":25,"live":1},{"id":"turtlerock-5674-25","n":12,"name":"Turtle Rock Drive","d":"Turtle Rock","tier":"Medium","par":4,"head":25,"live":0},{"id":"balboa-2599-0","n":13,"name":"East Balboa Boulevard","d":"Newport Harbor","tier":"Easy","par":2,"head":0,"live":0},{"id":"balboa-4077-25","n":14,"name":"Villa Point Drive","d":"Newport Harbor","tier":"Easy","par":2,"head":25,"live":0},{"id":"balboa-3642-0","n":15,"name":"Back Bay Drive","d":"Newport Harbor","tier":"Medium","par":3,"head":0,"live":0},{"id":"balboa-3230-25","n":16,"name":"Back streets","d":"Newport Harbor","tier":"Medium","par":3,"head":25,"live":1},{"id":"balboa-3377-25","n":17,"name":"Bayside Drive","d":"Newport Harbor","tier":"Medium","par":4,"head":25,"live":0},{"id":"balboa-4083-0","n":18,"name":"Serenade Terrace","d":"Newport Harbor","tier":"Medium","par":4,"head":0,"live":0},{"id":"spectrum-3993-0","n":19,"name":"Tularosa","d":"Irvine Spectrum","tier":"Easy","par":2,"head":0,"live":0},{"id":"spectrum-4268-0","n":20,"name":"Telmo","d":"Irvine Spectrum","tier":"Easy","par":2,"head":0,"live":0},{"id":"spectrum-6894-0","n":21,"name":"Back streets","d":"Irvine Spectrum","tier":"Medium","par":3,"head":0,"live":0},{"id":"spectrum-6647-0","n":22,"name":"Back streets II","d":"Irvine Spectrum","tier":"Medium","par":4,"head":0,"live":0},{"id":"spectrum-3758-0","n":23,"name":"San Diego Freeway","d":"Irvine Spectrum","tier":"Medium","par":4,"head":0,"live":0},{"id":"spectrum-5510-0","n":24,"name":"Irvine Center Drive","d":"Irvine Spectrum","tier":"Hard","par":6,"head":0,"live":0},{"id":"costamesa-7160-0","n":25,"name":"Back streets","d":"Costa Mesa","tier":"Easy","par":2,"head":0,"live":0},{"id":"costamesa-4925-0","n":26,"name":"Begonia Avenue","d":"Costa Mesa","tier":"Hard","par":6,"head":0,"live":0},{"id":"costamesa-4943-25","n":27,"name":"Back streets II","d":"Costa Mesa","tier":"Hard","par":6,"head":25,"live":0},{"id":"laguna-2298-0","n":28,"name":"Laguna Canyon Road","d":"Laguna Beach","tier":"Easy","par":2,"head":0,"live":0},{"id":"laguna-1168-0","n":29,"name":"High Drive","d":"Laguna Beach","tier":"Medium","par":4,"head":0,"live":0},{"id":"laguna-1465-0","n":30,"name":"Cypress Drive","d":"Laguna Beach","tier":"Medium","par":4,"head":0,"live":0},{"id":"laguna-3210-0","n":31,"name":"Park Avenue","d":"Laguna Beach","tier":"Hard","par":5,"head":0,"live":0},{"id":"laguna-1463-25","n":32,"name":"Pacific Coast Highway","d":"Laguna Beach","tier":"Hard","par":8,"head":25,"live":1},{"id":"laguna-2029-25","n":33,"name":"Sleepy Hollow Lane","d":"Laguna Beach","tier":"Hard","par":8,"head":25,"live":0}];
+const $ = id => document.getElementById(id);
+const stars = l => { try { return +(localStorage.getItem('cordon.' + l.id) || 0); } catch (e) { return 0; } };
+const dists = [...new Set(LV.map(l => l.d))];
+const dstars = d => LV.filter(l => l.d === d).reduce((t, l) => t + stars(l), 0);
+const open = d => { const i = dists.indexOf(d); return i <= 0 || dstars(dists[i - 1]) >= 4; };
+const pad = n => String(n).padStart(2, '0');
+const starHtml = s => '<span class="st" aria-label="' + s + ' of 3 stars">' + '★'.repeat(s) + '<i>' + '★'.repeat(3 - s) + '</i></span>';
+
+// little block icons, drawn from 4 x 4 grids
+const icon = (id, rows, pal) => { $(id).innerHTML = rows.join('').split('').map(c => '<i style="background:' + (pal[c] || 'transparent') + '"></i>').join(''); };
+icon('ico1', ['yyyy', 'gaag', 'garg', 'gaag'], { y: '#f4c430', g: '#4f8f45', a: '#32353c', r: '#e5484d' });
+icon('ico2', ['bbgg', 'bggg', 'ggaa', 'gaag'], { b: '#3d8bff', g: '#5fa052', a: '#8a8f98' });
+icon('ico3', ['.aa.', 'aaaa', '.aa.', '.aa.'], { a: '#9aa1ab' });
+
+function show(tab) { if (!$(tab)) tab = 'play'; document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === tab)); document.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }); if (location.hash.slice(1) !== tab) history.replaceState(null, '', tab === 'play' ? location.pathname : '#' + tab); }
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
+addEventListener('hashchange', () => show(location.hash.slice(1) || 'play'));
+
+function render() {
+  const total = LV.reduce((t, l) => t + stars(l), 0); $('stars').textContent = total + ' / ' + LV.length * 3;
+  $('rank').textContent = total >= 80 ? 'Chief of the county' : total >= 50 ? 'Watch commander' : total >= 25 ? 'Sergeant' : total >= 8 ? 'Patrol officer' : 'New on the desk';
+  const nx = LV.find(l => open(l.d) && stars(l) < 3) || LV[0];
+  $('go').href = 'play/?level=' + nx.n; $('nimg').src = 'assets/levels/' + pad(nx.n) + '.jpg'; $('nname').textContent = (stars(nx) ? 'Continue: ' : total ? 'Next: ' : 'Start: ') + 'Level ' + nx.n + ', ' + nx.name; $('nsub').textContent = nx.d + ' · ' + nx.tier + ' · best answer ' + nx.par + ' roadblocks';
+  $('lvlist').innerHTML = dists.map((d, i) => { const ok = open(d), ls = LV.filter(l => l.d === d);
+    return '<div class="dist"><h3>' + d + '<small>' + (ok ? dstars(d) + ' of ' + ls.length * 3 + ' stars' : 'Locked. Earn 4 stars in ' + dists[i - 1] + ' to open it.') + '</small></h3><div class="grid">' + ls.map(l =>
+      '<a class="lv' + (ok ? '' : ' locked') + '" href="play/?level=' + l.n + '"' + (ok ? '' : ' tabindex="-1" aria-disabled="true"') + '><img src="assets/levels/' + pad(l.n) + '.jpg" alt="Map of ' + l.d + ' with the start of level ' + l.n + '" loading="lazy" width="360" height="360"><span class="n">' + l.n + '</span>' + (l.live ? '<span class="live">LIVE</span>' : '') +
+      '<div class="b"><b>' + l.name + '</b><div class="m"><span>' + l.tier + ' · par ' + l.par + '</span>' + starHtml(stars(l)) + '</div></div></a>').join('') + '</div></div>'; }).join('');
+}
+render(); addEventListener('pageshow', render); addEventListener('storage', render);
+$('reset').onclick = () => { if ($('reset').dataset.sure) { LV.forEach(l => { try { localStorage.removeItem('cordon.' + l.id); } catch (e) {} }); $('reset').textContent = 'Progress cleared'; delete $('reset').dataset.sure; render(); } else { $('reset').dataset.sure = 1; $('reset').textContent = 'Click again to clear all stars'; } };
+
+// the front picture: one district fades into the next
+const imgs = [...document.querySelectorAll('#hero img')]; let cur = 0;
+setInterval(() => { if (!$('play').classList.contains('on') || document.hidden) return; const nx = (cur + 1) % imgs.length; if (!imgs[nx].complete) { imgs[nx].loading = 'eager'; return; } imgs[cur].classList.remove('on'); imgs[nx].classList.add('on'); $('wname').textContent = imgs[nx].dataset.n; cur = nx; }, 8000);
+show(location.hash.slice(1) || 'play');
+</script>
+</body>
+</html>

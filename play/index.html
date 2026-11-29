@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OC Lockdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* layout: the 3D world fills the left with the goal banner on top; dispatch panel on the right; paper map bottom-left */
+:root {
+  --asphalt: #23262b; --asphalt-2: #2e3238; --line: #454a52; --paper: #f1ead7;
+  --paint: #f4c430; --ink: #f3f1ea; --dim: #a7abb3; --alert: #e5484d; --ok: #46c06a; --unit: #3d8bff;
+  --display: "Jersey 10", "Courier New", monospace; --body: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--asphalt); color: var(--ink); font: 15px/1.45 var(--body); display: flex; overflow: hidden; }
+#world { flex: 1; position: relative; min-width: 0; background: #9fc3d8; overflow: hidden; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+#panel { width: 320px; flex: none; background: var(--asphalt); border-left: 4px solid var(--paint); display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; }
+h1 { font: 400 44px/0.9 var(--display); margin: 0; letter-spacing: 1px; color: var(--paint); }
+.sub { color: var(--dim); font-size: 13px; margin-top: 2px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+button { font: 600 13px var(--body); color: var(--ink); background: var(--asphalt-2); border: 2px solid var(--line); padding: 7px 6px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--paint); }
+button:focus-visible { outline: 3px solid var(--paint); outline-offset: 1px; }
+button:disabled { opacity: .45; cursor: default; }
+button.on { background: var(--paint); color: #1b1b1b; border-color: var(--paint); }
+button.big { font: 400 26px/1 var(--display); padding: 10px; letter-spacing: 1px; }
+.tabs button { font-size: 12px; line-height: 1.2; }
+.tabs small { display: block; font-weight: 400; opacity: .8; }
+.tabs .done::after { content: " ★"; color: var(--paint); } .tabs .on.done::after { color: #1b1b1b; }
+.card { background: var(--asphalt-2); border: 2px solid var(--line); padding: 9px 11px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.k { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.v { font: 400 28px/1 var(--display); font-variant-numeric: tabular-nums; }
+.v.alert { color: var(--alert); } .v.ok { color: var(--ok); }
+#units { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; margin-top: 8px; }
+.u { height: 30px; display: grid; place-items: center; font: 400 18px var(--display); border: 2px solid var(--unit); color: var(--unit); background: none; padding: 0; }
+.u.moving { background: var(--unit); color: #fff; } .u.posted { background: var(--paint); border-color: var(--paint); color: #1b1b1b; } .u.sel { outline: 3px solid #fff; }
+#log { font-size: 13px; color: var(--dim); display: flex; flex-direction: column; gap: 4px; height: 132px; overflow-y: auto; }
+#log b { color: var(--ink); font-weight: 600; }
+.ctl { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; } .ctl3 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--dim); cursor: pointer; }
+#goal { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(35,38,43,.94); border: 2px solid var(--line); border-bottom: 4px solid var(--alert); padding: 6px 16px 4px; z-index: 2; text-align: center; white-space: nowrap; }
+#goal.ok { border-bottom-color: var(--ok); }
+#goal b { font: 400 34px/1 var(--display); letter-spacing: .5px; } #goal span { display: block; font-size: 12px; color: var(--dim); }
+#tip { position: absolute; pointer-events: none; background: rgba(35,38,43,.96); border: 2px solid var(--line); padding: 7px 10px; font-size: 13px; white-space: nowrap; display: none; z-index: 4; }
+#tip .good { color: var(--ok); } #tip .bad { color: var(--alert); } #tip .warn { color: var(--paint); }
+#labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.xl { position: absolute; transform: translate(-50%, -130%); background: var(--alert); color: #fff; font: 400 18px/1 var(--display); padding: 2px 6px 1px; white-space: nowrap; border: 1px solid #1b1b1b; }
+.xl small { font: 400 11px var(--body); opacity: .9; margin-left: 4px; }
+#mapbox { position: absolute; left: 12px; bottom: 12px; width: 290px; height: 290px; border: 4px solid var(--asphalt); outline: 2px solid var(--paint); background: var(--paper); z-index: 3; }
+#mapbox.open { width: min(76vh, 60vw); height: min(76vh, 60vw); }
+#map { width: 100%; height: 100%; display: block; cursor: crosshair; }
+#mapbtn { position: absolute; right: 6px; top: 6px; padding: 4px 8px; }
+#maplabel { position: absolute; left: 6px; top: 6px; background: rgba(35,38,43,.9); padding: 2px 7px; font-size: 12px; }
+#over { position: absolute; inset: 0; background: rgba(20,22,25,.72); display: grid; place-items: center; z-index: 5; }
+#over .box { background: var(--asphalt); border: 4px solid var(--paint); padding: 20px 24px; max-width: 500px; }
+#over h2 { font: 400 42px/1 var(--display); margin: 0 0 8px; color: var(--paint); text-wrap: balance; }
+#over p, #over li { margin: 6px 0; } #over ol { padding-left: 20px; margin: 8px 0 12px; }
+#lvln { font: 400 26px/1.05 var(--display); margin-top: 2px; }
+#over .box.wide { max-width: 900px; width: 94%; max-height: 94%; overflow-y: auto; }
+#over .box.wide h2 { font-size: 52px; margin-bottom: 0; } #over .box.wide { padding: 14px 22px; }
+.dist { margin-top: 8px; } .dist h3 { font: 400 26px/1 var(--display); margin: 0 0 6px; letter-spacing: .5px; } .dist h3 small { font: 400 12px var(--body); color: var(--dim); margin-left: 8px; }
+.lv { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.lv button { text-align: left; padding: 5px 8px; line-height: 1.2; } .lv button b { font: 400 20px/1 var(--display); color: var(--paint); margin-right: 4px; } .lv button small { display: block; font-weight: 400; color: var(--dim); }
+.lv .st { color: var(--paint); letter-spacing: 1px; } .lv .st i { color: var(--line); font-style: normal; } .lv button.cur { border-color: var(--paint); }
+#legend { position: absolute; right: 12px; bottom: 12px; background: rgba(35,38,43,.92); border: 2px solid var(--line); padding: 7px 10px; font-size: 12px; display: grid; gap: 3px; z-index: 2; }
+#legend i { display: inline-block; width: 22px; height: 6px; margin-right: 6px; vertical-align: middle; }
+#busy { position: absolute; right: 12px; top: 12px; background: rgba(35,38,43,.92); border: 2px solid var(--line); padding: 4px 10px; font-size: 12px; z-index: 2; display: none; }
+@media (max-width: 760px) { body { flex-direction: column; } #panel { width: auto; border-left: 0; border-top: 4px solid var(--paint); max-height: 45%; } }
+</style>
+</head>
+<body>
+<div id="world">
+  <canvas id="gl"></canvas>
+  <div id="labels"></div>
+  <div id="goal"><b id="goalb">Loading</b><span id="goals"></span></div>
+  <div id="tip"></div>
+  <div id="busy"></div>
+  <div id="mapbox"><canvas id="map"></canvas><div id="maplabel">Map</div><button id="mapbtn" title="M">Open map</button></div>
+  <div id="legend">
+    <div><i style="background:#34373e"></i>Dark asphalt: a road the car can drive</div>
+    <div><i style="background:rgba(229,72,77,.8)"></i>Where the car could be right now</div>
+    <div><i style="background:rgba(170,150,150,.8)"></i>Cut off: no way out from here</div>
+    <div><i style="background:#f4c430"></i>Closed by a roadblock</div>
+    <div><i style="background:#fff"></i>Camera: reports the car if it passes</div>
+  </div>
+  <div id="over"><div class="box" id="overbox"><h2>Loading the world</h2><p>Fetching the real map of Orange County.</p></div></div>
+</div>
+<aside id="panel">
+  <div><h1><a id="home" href="../" title="Back to the front page" style="color:inherit;text-decoration:none">OC Lockdown</a></h1><div class="sub">Close every way out before the getaway car reaches one. Real roads of Orange County.</div></div>
+  <div class="card" id="lvlcard"><div class="row"><span class="k" id="lvlk">Level</span><span class="k" id="lvlt"></span></div><div id="lvln"></div><div class="ctl3" style="margin-top:8px"><button id="lvls">All levels</button><button id="lvlnext">Next level</button></div></div>
+  <div class="card">
+    <div class="row"><span class="k">Ways out open</span><span class="v alert" id="open">0</span></div>
+    <div class="row"><span class="k">Soonest escape</span><span class="v alert" id="esc">0:00</span></div>
+    <div class="row"><span class="k">Clock</span><span class="v" id="clock">0:00</span></div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="k">Units</span><span class="k" id="par"></span></div>
+    <div id="units"></div>
+    <div class="sub" id="unithint">Click a unit to choose who goes next. Click one that is driving to call it back.</div>
+  </div>
+  <div class="ctl"><button class="big on" id="go">Start</button><button id="again">Restart</button></div>
+  <div class="ctl3"><button id="heli" title="One use per chase">Helicopter sweep</button><button id="fast">Speed: normal</button></div>
+  <label class="chk" for="show"><input type="checkbox" id="show"> Practice: show the car</label>
+  <div class="card"><div class="k" style="margin-bottom:6px">Radio</div><div id="log"></div></div>
+  <div class="sub">Drag to slide the view, right-drag to turn it, scroll to zoom. M opens the map. Space pauses; you can give orders while paused.</div>
+</aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const MPH = [65, 55, 45, 40, 35, 30, 25, 15], CARF = 0.8, UNITF = 1.6, SIZE = 5120, C = 2560;
+const $ = id => document.getElementById(id);
+let ARENAS = [], SCEN = [], SC = null, A = null, S = null, running = false, ended = false, hover = -1, hoverInfo = null, last = 0, speed = 1;
+const fmt = t => !isFinite(t) ? 'never' : Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0');
+const secs = t => Math.round(Math.abs(t)) + ' s';
+
+// =============================================================== the game (no drawing here)
+// Rules in one place:
+//  - The car drives the road graph, never starts a closed road, and heads for the nearest way out of the circle.
+//  - A unit that arrives closes the whole road there (roadsAt). It also reports whether the car has already been through.
+//  - A camera reports the car the moment it passes. So a camera that has stayed silent proves the car is not beyond it.
+//  - "Ways out" are counted against every roadblock, including units still driving, using the soonest the car could arrive.
+class Heap { constructor() { this.a = []; }
+  push(k, v) { const a = this.a; let i = a.length; a.push([k, v]); while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
+  pop() { const a = this.a, top = a[0], l = a.pop(); if (a.length) { a[0] = l; let i = 0; for (;;) { let x = 2 * i + 1, y = x + 1, m = i; if (x < a.length && a[x][0] < a[m][0]) m = x; if (y < a.length && a[y][0] < a[m][0]) m = y; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; }
+  get size() { return this.a.length; } }
+// shortest times from [[node, t0]] over adj (flat [v, edge, ...]); ok(edge, timeAtItsStart, fromNode) may refuse an edge
+function dijkstra(srcs, adj, w, f, ok) {
+  const n = A.nodes.length, D = new Float64Array(n).fill(Infinity), P = new Int32Array(n).fill(-1), PE = new Int32Array(n).fill(-1), h = new Heap();
+  for (const [s, t0] of srcs) { D[s] = t0; h.push(t0, s); }
+  while (h.size) { const [d, u] = h.pop(); if (d > D[u]) continue; const ad = adj[u];
+    for (let i = 0; i < ad.length; i += 2) { const v = ad[i], e = ad[i + 1]; if (ok && !ok(e, d, u)) continue; const nd = d + w[e] / f; if (nd < D[v]) { D[v] = nd; P[v] = u; PE[v] = e; h.push(nd, v); } } }
+  return { D, P, PE };
+}
+const pathTo = (P, n) => { const p = []; for (let u = n; u !== -1; u = P[u]) p.push(u); return p.reverse(); };
+function prepare(a) {
+  if (a.adj) return; const n = a.nodes.length;
+  a.adj = Array.from({ length: n }, () => []); a.radj = Array.from({ length: n }, () => []); a.uadj = Array.from({ length: n }, () => []); a.w = new Float64Array(a.edges.length); a.len = new Float64Array(a.edges.length); a.nm = new Array(n).fill(''); a.nmc = new Uint8Array(n).fill(9);
+  a.edges.forEach((e, i) => { const [p, q, c, k, ow] = e, d = Math.hypot(a.nodes[p][0] - a.nodes[q][0], a.nodes[p][1] - a.nodes[q][1]);
+    a.len[i] = d; a.w[i] = d / (MPH[c] * 0.447); a.adj[p].push(q, i); a.radj[q].push(p, i); if (!ow) { a.adj[q].push(p, i); a.radj[p].push(q, i); } a.uadj[p].push(q, i); a.uadj[q].push(p, i);
+    const s = a.names[k]; if (s && s !== 'ramp') for (const v of [p, q]) if (c < a.nmc[v]) { a.nmc[v] = c; a.nm[v] = s; } });
+  a.exit = new Uint8Array(n); a.nodes.forEach((p, i) => { if (Math.hypot(p[0] - C, p[1] - C) > a.R) a.exit[i] = 1; });
+  a.grid = new Map(); a.nodes.forEach((p, i) => { if (!a.uadj[i].length) return; const k = (p[0] >> 6) + ',' + (p[1] >> 6); (a.grid.get(k) || a.grid.set(k, []).get(k)).push(i); });
+  // every area gets at least 9 cameras: fuel stations first, then traffic cameras on main junctions far from the others
+  { const cand = []; a.nodes.forEach((p, i) => { if (a.nmc[i] <= 4 && a.uadj[i].length >= 6 && !a.exit[i] && Math.hypot(p[0] - C, p[1] - C) > 500) cand.push(i); }); a.cams = a.cams.filter(n => !a.exit[n]);
+    while (a.cams.length < 9 && cand.length) { let best = -1, bd = -Infinity; for (const c of cand) { let d = Infinity; for (const m of a.cams) d = Math.min(d, Math.hypot(a.nodes[c][0] - a.nodes[m][0], a.nodes[c][1] - a.nodes[m][1])); if (!a.cams.length) d = -Math.hypot(a.nodes[c][0] - C, a.nodes[c][1] - C - 900); if (d > bd) { bd = d; best = c; } } a.cams.push(best); } }
+  a.cams0 = a.cams.slice(); a.camSet = new Set(a.cams);
+  a.comp = new Int32Array(n).fill(-1); let nc = 0; for (let s0 = 0; s0 < n; s0++) { if (a.comp[s0] >= 0) continue; const st = [s0]; a.comp[s0] = nc; while (st.length) { const v = st.pop(), ad = a.uadj[v]; for (let i = 0; i < ad.length; i += 2) if (a.comp[ad[i]] < 0) { a.comp[ad[i]] = nc; st.push(ad[i]); } } nc++; }
+}
+// cameras for one chase: the area's own, plus traffic cameras part way along the quickest ways out, so sightings do happen
+function levelCams(a, start) { const r = dijkstra([[start, 0]], a.adj, a.w, 1), cams = a.cams0.slice(); let added = 0;
+  for (const [D, v] of exitsOf(r)) { if (added >= 4) break; const path = pathTo(r.P, v); let best = -1, bd = Infinity; for (const u of path) { const d = Math.abs(r.D[u] - D * 0.55); if (d < bd && !a.exit[u] && u !== start && r.D[u] > 15) { bd = d; best = u; } }
+    if (best < 0 || cams.some(m => Math.hypot(a.nodes[m][0] - a.nodes[best][0], a.nodes[m][1] - a.nodes[best][1]) < 250)) continue; cams.push(best); added++; }
+  a.cams = cams; a.camSet = new Set(cams); }
+// where the patrol cars wait: spread as far apart as possible along the main roads, the same every time
+function patrol(a, n) { const key = 'p' + n; if (a[key]) return a[key]; const cand = []; a.nodes.forEach((p, i) => { if (a.nmc[i] <= 4 && a.uadj[i].length >= 6 && Math.hypot(p[0] - C, p[1] - C) < a.R * 0.82) cand.push(i); });
+  const out = [], dist = new Float64Array(cand.length).fill(Infinity); let cur = cand.reduce((b, i) => Math.hypot(a.nodes[i][0] - C, a.nodes[i][1] - C) < Math.hypot(a.nodes[b][0] - C, a.nodes[b][1] - C) ? i : b, cand[0]);
+  for (let k = 0; k < n; k++) { out.push(cur); let bi = 0; cand.forEach((c, j) => { const d = Math.hypot(a.nodes[c][0] - a.nodes[cur][0], a.nodes[c][1] - a.nodes[cur][1]); if (d < dist[j]) dist[j] = d; if (dist[j] > dist[bi]) bi = j; }); cur = cand[bi]; }
+  return a[key] = out; }
+function around(wx, wz, r) { const out = [], c0 = (wx - r) >> 6, c1 = (wx + r) >> 6, d0 = (wz - r) >> 6, d1 = (wz + r) >> 6;
+  for (let i = c0; i <= c1; i++) for (let j = d0; j <= d1; j++) for (const n of A.grid.get(i + ',' + j) || []) if (Math.hypot(A.nodes[n][0] - wx, A.nodes[n][1] - wz) <= r) out.push(n); return out; }
+function nearest(wx, wz, maxd) { let best = -1, bd = maxd; for (const n of around(wx, wz, maxd)) { const d = Math.hypot(A.nodes[n][0] - wx, A.nodes[n][1] - wz); if (d < bd) { bd = d; best = n; } } return best; }
+function say(html) { const d = document.createElement('div'); d.innerHTML = '<b>' + fmt(S.t) + '</b> ' + html; $('log').prepend(d); while ($('log').children.length > 7) $('log').lastChild.remove(); }
+function planCar() { const c = S.car, r = dijkstra([[c.at, 0]], A.adj, S.jit, 1, e => !S.closed.has(e));
+  let best = -1, bd = Infinity; for (let n = 0; n < r.D.length; n++) if (A.exit[n] && r.D[n] < bd) { bd = r.D[n]; best = n; }
+  if (best < 0) { c.path = []; return false; } c.path = pathTo(r.P, best); c.pe = c.path.map(v => r.PE[v]); c.i = 0; return true; }
+// distance from point p to segment ab, and where along it (0..1) the nearest point is
+function segDist(p, a, b) { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, s = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0; return [Math.hypot(a[0] + dx * s - p[0], a[1] + dz * s - p[1]), s]; }
+// What a roadblock at junction n closes: every road meeting there, any other lane of the same named road within 32 m
+// (the far side of a divided road), and any road at the same level within 14 m. A bridge passing overhead stays open.
+function roadsAt(n) { const p = A.nodes[n], names = new Set(), decks = new Set(), mine = new Set(), out = [];
+  const ad = A.uadj[n]; for (let i = 0; i < ad.length; i += 2) { const e = A.edges[ad[i + 1]]; mine.add(ad[i + 1]); decks.add(e[5]); const s = A.names[e[3]]; if (s && s !== 'ramp') names.add(e[3]); }
+  for (const m of around(p[0], p[1], 400)) { const am = A.uadj[m]; for (let i = 0; i < am.length; i += 2) { const k = am[i + 1], e = A.edges[k]; if (e[0] !== m || out.includes(k)) continue; let hit = mine.has(k);
+    if (!hit && decks.has(e[5])) { const d = segDist(p, A.nodes[e[0]], A.nodes[e[1]])[0]; hit = d < (names.has(e[3]) ? 32 : 14); } if (hit) out.push(k); } }
+  for (const k of mine) if (!out.includes(k)) out.push(k); return out; }
+function closedAt(e, extra) { let t = S.closed.get(e); const p = S.pending.get(e); if (p !== undefined && (t === undefined || p < t)) t = p; if (extra) { const x = extra.get(e); if (x !== undefined && (t === undefined || x < t)) t = x; } return t; }
+// soonest the car could reach each junction. mode 'seen': it cannot have passed a silent camera. mode 'now': only blocks already in place.
+function flood(extra, mode) { const [f, tf] = S.fix;
+  return dijkstra([[f, tf]], A.adj, A.w, CARF, (e, d, u) => { if (mode === 'seen' && u !== f && A.camSet.has(u)) return false; const t = mode === 'now' ? S.closed.get(e) : closedAt(e, extra); return !(t !== undefined && d >= t); }); }
+// ways out, one per road: several lanes or driveways of one road leaving at the same place count once
+function exitsOf(r) { const best = new Map(); for (let v = 0; v < r.D.length; v++) if (A.exit[v] && isFinite(r.D[v]) && r.P[v] >= 0 && !A.exit[r.P[v]]) { const p = A.nodes[v], nm = A.nm[v], key = nm ? nm + '|' + Math.floor((Math.atan2(p[1] - C, p[0] - C) + Math.PI) / (Math.PI / 4)) : (p[0] >> 8) + ',' + (p[1] >> 8); const b = best.get(key); if (!b || r.D[v] < b[0]) best.set(key, [r.D[v], v]); }
+  return [...best.values()].sort((a, b) => a[0] - b[0]); }
+function zone() {
+  S.pending = new Map(); for (const u of S.units) if (u.state === 'moving') for (const e of u.roads) if (!S.pending.has(e) || u.eta < S.pending.get(e)) S.pending.set(e, u.eta);
+  const r = flood(), seen = flood(null, 'seen'), ex = exitsOf(r), now = exitsOf(flood(null, 'now'));
+  // which junctions still lead to a way out
+  const leads = new Uint8Array(A.nodes.length), st = []; for (const [, v] of ex) { leads[v] = 1; st.push(v); }
+  while (st.length) { const v = st.pop(), ra = A.radj[v]; for (let i = 0; i < ra.length; i += 2) { const u = ra[i], e = ra[i + 1]; if (leads[u] || !isFinite(r.D[u])) continue; const t = closedAt(e); if (t !== undefined && r.D[u] >= t) continue; leads[u] = 1; st.push(u); } }
+  S.zone = { D: r.D, seen: seen.D, exits: ex, esc: ex.length ? ex[0][0] : Infinity, open: ex.length, openNow: now.length, leads, ver: (S.zone ? S.zone.ver : 0) + 1 };
+  // the fewest further roadblocks that would still seal the area, or -1 when the free units can no longer do it
+  { const idle = S.units.filter(u => u.state === 'idle').length; S.zone.need = !ex.length ? 0 : idle ? solve(idle).k : -1; }
+}
+// everything the player wants to know before committing a unit to junction n
+function preview(n) { const idle = S.units.filter(u => u.state === 'idle'); if (!idle.length) return { unit: null };
+  const r = dijkstra([[n, 0]], A.uadj, A.w, UNITF); let u = idle.find(x => x.id === S.pick) || null; if (!u) { u = idle[0]; for (const x of idle) if (r.D[x.home] < r.D[u.home]) u = x; }
+  if (!isFinite(r.D[u.home])) return { unit: null }; const eta = r.D[u.home], path = pathTo(r.P, u.home).reverse(), roads = roadsAt(n), extra = new Map(roads.map(e => [e, S.t + eta]));
+  const after = exitsOf(flood(extra)); return { unit: u, eta, path, roads, car: S.zone.D[n], seen: S.zone.seen[n], after: after.length, afterEsc: after.length ? after[0][0] : Infinity }; }
+function send(n, info) {
+  if (ended || n < 0 || S.blocks.some(b => b.n === n) || S.units.some(u => u.target === n && u.state === 'moving')) return false;
+  const p = info || preview(n); if (!p.unit) { say('No free units. Call one back or wait.'); return false; }
+  const u = p.unit, r = dijkstra([[u.home, 0]], A.uadj, A.w, UNITF); u.path = pathTo(r.P, n); u.times = u.path.map(q => r.D[q] + S.t); u.state = 'moving'; u.target = n; u.eta = S.t + r.D[n]; u.roads = p.roads; S.pick = 0; S.dirty = true;
+  say('Unit ' + u.id + ' to <b>' + (A.nm[n] || 'a junction') + '</b>, ' + secs(r.D[n]) + ' away.'); zone(); hoverInfo = null; ui(); return true;
+}
+function recall(u) { if (ended || u.state !== 'moving') return; let i = 0; while (i < u.path.length - 1 && u.times[i + 1] <= S.t) i++; u.home = u.path[i]; u.state = 'idle'; u.target = -1; S.dirty = true; say('Unit ' + u.id + ' called back. It waits on <b>' + (A.nm[u.home] || 'the road') + '</b>.'); zone(); hoverInfo = null; ui(); }
+function along(path, times, t) { let i = 0; while (i < path.length - 2 && times[i + 1] < t) i++; const a = A.nodes[path[i]], b = A.nodes[path[Math.min(i + 1, path.length - 1)]], f = path.length < 2 ? 0 : Math.min(1, Math.max(0, (t - times[i]) / Math.max(1e-6, times[i + 1] - times[i]))); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1])]; }
+function carPos() { const c = S.car; if (c.to < 0) return A.nodes[c.at]; const a = A.nodes[c.from], b = A.nodes[c.to], f = Math.min(1, Math.max(0, (S.t - c.t0) / Math.max(1e-6, c.t1 - c.t0))); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+// a confirmed position: the stain restarts from here
+function sighting(n, t, text) { if (t <= S.fix[1]) return; S.fix = [n, t]; S.ping = { n, t: S.t }; zone(); if (text) say(text); }
+function step(dt) {
+  S.t += dt; const c = S.car;
+  for (const u of S.units) if (u.state === 'moving' && S.t >= u.eta) {
+    u.state = 'posted'; const shut = u.roads.filter(e => !S.closed.has(e)); for (const e of shut) S.closed.set(e, S.t); S.blocks.push({ n: u.target, t: S.t, edges: shut }); S.dirty = true;
+    const k = c.trail.lastIndexOf(u.target), name = '<b>' + (A.nm[u.target] || 'the junction') + '</b>';
+    if (k >= 0 && S.t > 0.5) { say('Unit ' + u.id + ' closed ' + name + ' too late: the car passed ' + secs(S.t - c.trailT[k]) + ' ago.'); if (c.trailT[k] > S.fix[1]) { S.fix = [u.target, c.trailT[k]]; S.ping = { n: u.target, t: S.t }; } }
+    else say('Unit ' + u.id + ' has closed ' + name + '. Nothing has come through.');
+    // the car is on a road that just closed: stopped at the block if it is still short of it, turning back if it has room
+    if (c.to >= 0 && shut.includes(c.e)) { const [, s] = segDist(A.nodes[u.target], A.nodes[c.from], A.nodes[c.to]), f = (S.t - c.t0) / Math.max(1e-6, c.t1 - c.t0);
+      if (f < s) { const gap = (s - f) * A.len[c.e]; if (gap > 60) { const done = S.t - c.t0, whole = c.t1 - c.t0; [c.from, c.to] = [c.to, c.from]; c.t0 = S.t - (whole - done); c.t1 = S.t + done; c.turned = true; c.stopAt = null; }
+        else c.stopAt = Math.min(c.stopAt ?? Infinity, c.t0 + s * (c.t1 - c.t0)); } }
+    c.replan = true; zone(); }
+  for (let guard = 0; !ended && guard < 600; guard++) {
+    if (c.to < 0) {
+      if (c.replan || c.path[c.i] !== c.at || c.i + 1 >= c.path.length) { c.replan = false; if (!planCar()) { if (S.zone.open > 0) c.caughtAt = A.nodes[c.at]; return finish(S.zone.open > 0 ? 'caught' : 'sealed'); } }
+      const nx = c.path[c.i + 1], e = c.pe[c.i + 1]; if (nx === undefined) return finish('escaped');
+      if (S.closed.has(e)) { S.breach++; console.error('car entered a closed road', e); }
+      c.from = c.at; c.to = nx; c.e = e; c.t0 = c.tArr ?? S.t; c.t1 = c.t0 + A.w[e] / CARF; c.turned = false; c.stopAt = null; }
+    if (c.stopAt != null && S.t >= c.stopAt) { S.t = Math.max(c.stopAt, S.t - dt); c.caughtAt = carPos(); return finish('caught'); }
+    if (S.t < c.t1) break;
+    c.at = c.to; c.tArr = c.t1; c.to = -1; c.trail.push(c.at); c.trailT.push(c.tArr); if (c.turned) c.replan = true; else c.i++;
+    if (A.exit[c.at]) return finish('escaped');
+    if (A.camSet.has(c.at)) sighting(c.at, c.tArr, 'Camera sighting on <b>' + (A.nm[c.at] || 'a side road') + '</b>.');
+  }
+  // a unit driving to its post spots the car if they come within 90 m
+  if (c.to >= 0 && S.t - S.lastSeen > 6) { const cp = carPos(); for (const u of S.units) if (u.state === 'moving') { const p = along(u.path, u.times, S.t); if (Math.hypot(p[0] - cp[0], p[1] - cp[1]) < 90) { S.lastSeen = S.t; sighting(...(c.turned ? [c.to, c.t1] : [c.from, c.t0]), 'Unit ' + u.id + ' has eyes on the car near <b>' + (A.nm[c.to] || 'a side road') + '</b>.'); break; } } }
+  if (!ended && S.zone.openNow === 0 && S.t > 0) return finish('sealed');
+}
+function heli() { if (ended || S.heli || !S.started) return; S.heli = true; const c = S.car; S.fix = [-1, -Infinity]; sighting(...(c.to < 0 ? [c.at, S.t] : c.turned ? [c.to, c.t1] : [c.from, c.t0]), 'Helicopter has the car near <b>' + (A.nm[c.to >= 0 ? c.to : c.at] || 'a side road') + '</b>. It cannot stay.'); ui(); }
+function finish(how) { ended = true; running = false; S.how = how; S.dirty = true;
+  const used = S.units.filter(u => u.state !== 'idle').length, open = S.zone.open; S.used = used;
+  let got = how === 'escaped' ? 0 : used <= A.par ? 3 : used <= A.par + 2 ? 2 : 1; if (how === 'caught' && open > 0) got = 1;
+  const where = A.nm[S.car.to >= 0 ? S.car.to : S.car.at] || 'a side road', head = { caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' }[how];
+  const body = how === 'caught' ? 'The car ran into your roadblock on ' + where + '.' + (open ? ' ' + open + (open === 1 ? ' way out was' : ' ways out were') + ' still uncovered, so that was luck: one star.' : '') : how === 'sealed' ? 'Every way out is closed. Units are moving in.' : 'The car left the area on ' + where + '.';
+  if (got) { try { const k = 'cordon.' + SC.id, old = +(localStorage.getItem(k) || 0); if (got > old) localStorage.setItem(k, got); } catch (e) {} }
+  const i = SCEN.indexOf(SC), nextOk = got > 0 && i + 1 < SCEN.length && unlocked(SCEN[i + 1]); $('overbox').className = 'box';
+  $('overbox').innerHTML = '<h2>' + head + '</h2><p>' + body + '</p><p>Time ' + fmt(S.t) + '. Units used: ' + used + ' of ' + A.units + '. Par is ' + A.par + (S.pauses ? '.' : '. No pauses.') + '</p>' +
+    (got ? '<p style="font:400 40px/1 var(--display);color:var(--paint)">' + '★'.repeat(got) + '<span style="color:var(--line)">' + '★'.repeat(3 - got) + '</span></p>' : '') +
+    '<p class="sub">The dark line shows the route the car really took' + (SC.plan && how !== 'sealed' ? ', and the white rings show one set of blocks that seals this chase' : '') + '.</p><div class="ctl"><button class="big on" id="ob1">' + (nextOk ? 'Next level' : 'Try again') + '</button><button id="ob2">' + (nextOk && got < 3 ? 'Try again' : 'Look around') + '</button></div><div class="ctl3" style="margin-top:6px"><button id="ob3">All levels</button><button id="ob4">Look around</button></div>';
+  $('over').style.display = 'grid'; $('ob1').onclick = () => newGame(nextOk ? i + 1 : i); $('ob2').onclick = () => { if (nextOk && got < 3) newGame(i); else $('over').style.display = 'none'; }; $('ob3').onclick = menu; $('ob4').onclick = () => { $('over').style.display = 'none'; };
+  ui(); tabs(); if (typeof flyTo === 'function') { if (S.car.caughtAt) flyTo(...S.car.caughtAt, 700); else if (how === 'escaped') flyTo(...A.nodes[A.start], 3200); }
+}
+function intro() { const head = SC.head ? 'It has a ' + SC.head + ' second head start.' : 'It has only just left.';
+  $('overbox').innerHTML = '<h2>' + SC.label + '</h2><p>A getaway car has left the red marker. ' + head + ' You cannot see it. The red on the roads is everywhere it could be.</p>' + (SCEN.some(x => stars(x) > 0) ? '' : '<ol><li><b>Goal:</b> bring "ways out open" down to zero. The banner says how few roadblocks can still do it. Each red tag on the edge is a way out, with the soonest the car could reach it.</li><li><b>Point at a junction</b> to see who would go, whether they beat the car there, and how many ways out it closes. Click to send them.</li><li><b>A roadblock closes the whole road</b> at that spot. The unit also radios whether the car already came through.</li><li><b>Cameras</b> (white) report the car if it passes, so quiet cameras shrink the red.</li></ol>') + '<p class="sub">' + (SC.live ? '<b>Live chase:</b> the clock starts when you take the call and cannot be paused. ' : 'The clock is stopped. Plan as long as you like, give orders, then press Start. ') + A.units + ' units. The best answer here uses ' + A.par + ' roadblocks: match it for three stars.</p><div class="ctl">' + (SC.live ? '<button class="big on" id="ob2">Take the call</button><button id="ob1" hidden></button>' : '<button class="big on" id="ob1">Plan</button><button id="ob2">Start now</button>') + '</div>';
+  $('over').style.display = 'grid'; $('ob1').onclick = () => { $('over').style.display = 'none'; }; $('ob2').onclick = () => { $('over').style.display = 'none'; toggle(true); }; }
+function toggle(on) { if (ended || !S) return; const was = running; if (SC.live && S.started && was && !(on ?? false)) { say('Live chase: no pausing.'); return; } running = on ?? !running; if (running) S.started = true; else if (was && S.started) S.pauses++; last = performance.now(); ui(); }
+function ui() { const z = S.zone; $('clock').textContent = fmt(S.t); $('esc').textContent = z.open ? fmt(z.esc - S.t) : 'none'; $('esc').className = 'v ' + (z.open ? 'alert' : 'ok'); $('open').textContent = z.open; $('open').className = 'v ' + (z.open ? 'alert' : 'ok');
+  $('par').textContent = 'par ' + A.par; $('units').innerHTML = S.units.map(u => '<button class="u ' + u.state + (S.pick === u.id ? ' sel' : '') + '" data-u="' + u.id + '" title="Unit ' + u.id + ', ' + ({ idle: 'free', moving: 'driving: click to call back', posted: 'on a roadblock' })[u.state] + '">' + u.id + '</button>').join('');
+  $('go').textContent = ended ? 'Results' : running ? (SC.live ? 'Live' : 'Pause') : S.started ? 'Resume' : 'Start'; $('go').disabled = !ended && running && !!SC.live; $('heli').disabled = S.heli || !S.started || ended; $('heli').textContent = S.heli ? 'Helicopter used' : 'Helicopter sweep';
+  const moving = S.units.some(u => u.state === 'moving'); $('goal').className = z.open ? '' : 'ok';
+  $('goalb').textContent = ended ? ({ caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' })[S.how] : z.open ? (z.need > 0 ? z.need + (z.need === 1 ? ' more roadblock seals it' : ' more roadblocks seal it') : z.open + (z.open === 1 ? ' way out open' : ' ways out open')) : 'Every way out is covered';
+  $('goals').textContent = ended ? '' : z.open ? (z.need > 0 ? z.open + ' ways out open. ' : '') + 'Soonest: ' + (A.nm[z.exits[0][1]] || 'a side road') + ' in ' + fmt(z.esc - S.t) + (z.need < 0 ? '. Too open to seal now: block its likely road' : '') + (S.started ? '' : '. Clock stopped') : moving ? 'Hold on while your units get into place' : 'Closing in'; }
+$('units').onclick = e => { const b = e.target.closest('[data-u]'); if (!b || !S) return; const u = S.units.find(x => x.id === +b.dataset.u); if (u.state === 'moving') recall(u); else if (u.state === 'idle') { S.pick = S.pick === u.id ? 0 : u.id; hoverInfo = null; ui(); } };
+const stars = sc => { try { return +(localStorage.getItem('cordon.' + sc.id) || 0); } catch (e) { return 0; } };
+const districts = () => [...new Set(SCEN.map(x => x.a))];
+const distOpen = d => { const ds = districts(); return d <= 0 || SCEN.filter(x => x.a === ds[d - 1]).reduce((t, x) => t + stars(x), 0) >= 4; };
+const unlocked = sc => distOpen(districts().indexOf(sc.a));
+function tabs() { const i = SCEN.indexOf(SC); $('lvlk').textContent = 'Level ' + (i + 1) + ' of ' + SCEN.length; $('lvlt').textContent = SC.tier; $('lvln').textContent = SC.label; $('lvlnext').disabled = i + 1 >= SCEN.length || !unlocked(SCEN[i + 1]); }
+// the title and level screen
+function menu() { if (running && S && !ended) { if (SC.live) { say('Live chase: finish it first.'); return; } toggle(false); } const ds = districts(), total = SCEN.reduce((t, x) => t + stars(x), 0), box = $('overbox'); box.className = 'box wide';
+  let h = '<h2>OC Lockdown</h2><p>A getaway car is loose on the real roads of Orange County. Close every way out before it reaches one.</p><p class="sub">' + SCEN.length + ' chases in ' + ds.length + ' districts. You have ' + total + ' of ' + SCEN.length * 3 + ' stars. Three stars means sealing the area with no more roadblocks than the best possible answer.</p>';
+  ds.forEach((a, d) => { const open = distOpen(d); h += '<div class="dist"><h3>' + ARENAS[a].label + (open ? '' : '<small>Locked. Earn 4 stars in ' + ARENAS[ds[d - 1]].label + '.</small>') + '</h3><div class="lv">' +
+    SCEN.filter(x => x.a === a).map(x => { const k = SCEN.indexOf(x), st = stars(x); return '<button data-l="' + k + '"' + (open ? '' : ' disabled') + (x === SC ? ' class="cur"' : '') + '><b>' + (k + 1) + '</b>' + x.short + '<small>' + x.tier + ', par ' + x.par + '</small><span class="st">' + '★'.repeat(st) + '<i>' + '★'.repeat(3 - st) + '</i></span></button>'; }).join('') + '</div></div>'; });
+  box.innerHTML = h; $('over').style.display = 'grid'; box.onclick = e => { const b = e.target.closest('[data-l]'); if (!b || b.disabled) return; box.onclick = null; newGame(+b.dataset.l); }; }
+$('lvls').onclick = menu; $('lvlnext').onclick = () => { const i = SCEN.indexOf(SC); if (i + 1 < SCEN.length && !(running && SC.live)) newGame(i + 1); };
+async function newGame(i, toMenu) {
+  $('overbox').className = 'box'; $('overbox').onclick = null; ended = false; running = false; SC = SCEN[i]; A = ARENAS[SC.a]; prepare(A); A.start = SC.start; A.units = SC.units; A.par = SC.par; tabs();
+  levelCams(A, A.start); const rf = A.names.map(() => 0.6 + Math.random() * 0.9), jit = new Float64Array(A.w.length); for (let k = 0; k < jit.length; k++) jit[k] = A.w[k] * (A.names[A.edges[k][3]] ? rf[A.edges[k][3]] : 1) * (0.88 + Math.random() * 0.24);
+  S = { t: 0, jit, closed: new Map(), pending: new Map(), blocks: [], units: [], fix: [A.start, -SC.head], used: 0, breach: 0, pauses: 0, pick: 0, lastSeen: -99, started: false, heli: false, dirty: true, zone: null,
+    car: { at: A.start, from: A.start, to: -1, e: -1, t0: 0, t1: 0, tArr: -SC.head, path: [], pe: [], i: 0, trail: [A.start], trailT: [-SC.head] } };
+  // patrol cars that have no road to the scene (across the water, say) sit this chase out
+  { const homes = patrol(A, SC.units).filter(h => A.comp[h] === A.comp[A.start]); homes.forEach((h, k) => S.units.push({ id: k + 1, home: h, state: 'idle', target: -1 })); A.units = homes.length; }
+  $('log').innerHTML = ''; planCar(); zone(); step(0); ui();
+  if (typeof loadWorld === 'function') await loadWorld(A);
+  if (typeof controls !== 'undefined' && controls && W.name) { fly = null; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); }
+  say('Robbery reported near <b>' + (A.nm[A.start] || SC.short || 'a side road') + '</b>.'); if (toMenu) menu(); else intro();
+}
+// The solver used to grade chases and to show one sealing answer afterwards: the smallest set of junctions that cuts the
+// start off from every way out, choosing only junctions some free unit can reach before the car possibly could.
+function solve(limit, margin = 3, ban = null) { const n = A.nodes.length, car = flood().D, idle = S.units.filter(u => u.state === 'idle'); if (!idle.length) return { k: -1, nodes: [] };
+  const eta = dijkstra(idle.map(u => [u.home, S.t]), A.uadj, A.w, UNITF).D, src = S.fix[0], T = 2 * n, INF = 1e9;
+  const head = new Int32Array(2 * n + 1).fill(-1), to = [], cap = [], nxt = []; const arc = (u, v, c) => { to.push(v); cap.push(c); nxt.push(head[u]); head[u] = to.length - 1; to.push(u); cap.push(0); nxt.push(head[v]); head[v] = to.length - 1; };
+  for (let v = 0; v < n; v++) { if (!isFinite(car[v])) continue; if (A.exit[v]) { arc(2 * v, T, INF); continue; } const can = v !== src && eta[v] + margin < car[v] && !(ban && ban.has(v)) && !S.blocks.some(b => b.n === v); arc(2 * v, 2 * v + 1, can ? 1 : INF);
+    const ad = A.adj[v]; for (let i = 0; i < ad.length; i += 2) { const t = closedAt(ad[i + 1]); if (t !== undefined && car[v] >= t) continue; if (isFinite(car[ad[i]])) arc(2 * v + 1, 2 * ad[i], INF); } }
+  const prev = new Int32Array(2 * n + 1), seen = new Uint8Array(2 * n + 1); let flow = 0;
+  const bfs = () => { seen.fill(0); const q = [2 * src]; seen[2 * src] = 1; for (let h = 0; h < q.length; h++) { const u = q[h]; for (let e = head[u]; e >= 0; e = nxt[e]) if (cap[e] > 0 && !seen[to[e]]) { seen[to[e]] = 1; prev[to[e]] = e; if (to[e] === T) return true; q.push(to[e]); } } return false; };
+  while (bfs()) { let bott = INF; for (let v = T; v !== 2 * src; v = to[prev[v] ^ 1]) bott = Math.min(bott, cap[prev[v]]); if (bott >= INF || ++flow > limit) return { k: -1, nodes: [] }; for (let v = T; v !== 2 * src; v = to[prev[v] ^ 1]) { cap[prev[v]] -= 1; cap[prev[v] ^ 1] += 1; } }
+  const nodes = []; for (let v = 0; v < n; v++) if (seen[2 * v] && !seen[2 * v + 1]) nodes.push(v); nodes.sort((a, b) => (car[a] - eta[a]) - (car[b] - eta[b])); return { k: nodes.length, nodes }; }
+// give each junction of the answer its own unit that arrives in time; a junction nobody can cover is ruled out and the cut is found again
+function botPlan(limit) { const idle = S.units.filter(u => u.state === 'idle'), car = S.zone.D, ban = new Set(); let sol, pickOf, first = -2;
+  for (let round = 0; round < 12; round++) { sol = solve(limit, 3, ban); if (first === -2) first = sol.k; if (sol.k < 0) return { ok: false, out: [], k: first };
+    const opts = sol.nodes.map(nd => { const D = dijkstra([[nd, 0]], A.uadj, A.w, UNITF).D; return idle.filter(u => S.t + D[u.home] + 1 < car[nd]).sort((a, b) => D[a.home] - D[b.home]); });
+    const owner = new Map(); pickOf = new Array(sol.nodes.length).fill(null); const tryNode = (i, seen) => { for (const u of opts[i]) { if (seen.has(u.id)) continue; seen.add(u.id); if (!owner.has(u.id) || tryNode(owner.get(u.id), seen)) { owner.set(u.id, i); pickOf[i] = u; return true; } } return false; };
+    let bad = -1; for (const i of sol.nodes.map((_, i) => i).sort((a, b) => opts[a].length - opts[b].length)) if (!tryNode(i, new Set())) { bad = i; break; }
+    if (bad < 0) break; ban.add(sol.nodes[bad]); if (round === 11) return { ok: false, out: [], k: first }; }
+  const out = []; sol.nodes.forEach((nd, i) => { S.pick = pickOf[i].id; if (send(nd)) out.push(nd); }); return { ok: S.zone.open === 0, out, k: first, slack: Math.min(...sol.nodes.map(nd => car[nd] - S.units.find(u => u.target === nd).eta)) }; }
+
+// =============================================================== the 3D world
+let renderer, scene, camera, controls, worldGroup, overlay, tipHit = null;
+const W = { name: '', lodH: null, H8: null, lodLow: null, drv: null, drvhi: null, tiles: new Map(), blocks: new Map(), detail: new Map(), loading: 0, tex: null };
+let blockMat;
+async function pixels(url) { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); return { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; }
+const chan = p => { const o = new Uint8Array(p.w * p.h); for (let i = 0; i < o.length; i++) o[i] = p.d[i * 4]; return o; };
+const lodAt = (a, x, z) => { const i = Math.max(0, Math.min(1279, x >> 2)), j = Math.max(0, Math.min(1279, z >> 2)); return a[j * 1280 + i]; };
+const groundY = (x, z, deck) => { const d = lodAt(deck ? W.drvhi : W.drv, x, z) || lodAt(W.drv, x, z); return d ? d - 1 : lodAt(W.lodLow, x, z); };
+const outside = (x, z) => Math.hypot(x - C, z - C) > A.R;
+// drivable roads painted into a canvas, so the world itself shows which pavement is a road and which is only a path
+function roadMask(size, ox, oz, scale) { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.setTransform(scale, 0, 0, scale, -ox * scale, -oz * scale); x.lineCap = 'round';
+  const inView = (p, q) => !(Math.max(p[0], q[0]) < ox - 20 || Math.min(p[0], q[0]) > ox + size / scale + 20 || Math.max(p[1], q[1]) < oz - 20 || Math.min(p[1], q[1]) > oz + size / scale + 20);
+  for (const [lo, hi, w] of [[7, 7, 6.5], [5, 6, 8.5], [2, 4, 11], [0, 1, 14]]) { x.beginPath(); for (const e of A.edges) { if (e[2] < lo || e[2] > hi) continue; const p = A.nodes[e[0]], q = A.nodes[e[1]]; if (!inView(p, q)) continue; x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } x.strokeStyle = '#ff0000'; x.lineWidth = w; x.stroke(); }
+  // close up, side streets get a dashed white centre line so they read as streets and not as footpaths
+  if (scale === 1) { x.globalCompositeOperation = 'lighter'; x.lineCap = 'butt'; x.setLineDash([3, 5]); x.beginPath(); for (const e of A.edges) { if (e[2] < 5) continue; const p = A.nodes[e[0]], q = A.nodes[e[1]]; if (!inView(p, q) || Math.hypot(p[0] - q[0], p[1] - q[1]) < 6) continue; x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } x.strokeStyle = '#00ff00'; x.lineWidth = 1.3; x.stroke(); }
+  return x.getImageData(0, 0, size, size).data; }
+const ROAD = [50, 53, 60], DASH = [226, 226, 218];
+function paintRoad(d, k, m, g) { const r = d[k], gg = d[k + 1], b = d[k + 2]; if (m < 110 || Math.abs(r - gg) > 18 || Math.abs(gg - b) > 22 || r < 40 || r > 225) return; const c = g > 110 ? DASH : ROAD; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; }
+async function loadWorld(a) {
+  if (W.name === a.name) { rebuildStatic(); return; }
+  $('overbox').innerHTML = '<h2>Loading ' + a.label + '</h2><p>Building the real world from the map data.</p>'; $('over').style.display = 'grid'; await new Promise(r => setTimeout(r, 30));
+  for (const [, b] of W.blocks) for (const m of [b.m8, b.m4]) if (m) { worldGroup.remove(m); m.geometry.dispose(); } for (const [, m] of W.detail) if (m !== 1) { worldGroup.remove(m); m.geometry.dispose(); } W.blocks.clear(); W.detail.clear(); W.tiles.clear(); W.name = '';
+  const base = a.name + '/'; let info, top, h, low, drv, drvhi;
+  try { [info, top, h, low, drv, drvhi] = await Promise.all([fetch(base + 'info.json').then(r => r.json()), ...['lod_top', 'lod_h', 'lod_low', 'lod_drv', 'lod_drvhi'].map(k => pixels(base + k + '.png'))]); }
+  catch (e) { $('overbox').innerHTML = '<h2>The world did not load</h2><p>Reload the page to try again.</p>'; throw e; }
+  W.lodH = chan(h); W.lodLow = chan(low); W.drv = chan(drv); W.drvhi = chan(drvhi); for (const [i, j] of info.arena3d.tiles) W.tiles.set(i + '_' + j, 1);
+  // 8 m blocks for the far distance: the second tallest of each four 4 m blocks, so single trees do not become towers
+  W.H8 = new Uint8Array(640 * 640); for (let j = 0; j < 640; j++) for (let i = 0; i < 640; i++) { const k = j * 2 * 1280 + i * 2, v = [W.lodH[k], W.lodH[k + 1], W.lodH[k + 1280], W.lodH[k + 1281]].sort((x, y) => y - x); W.H8[j * 640 + i] = v[1]; }
+  const mask = roadMask(1280, 0, 0, 0.25), H = W.lodH;
+  for (let k = 0; k < 1280 * 1280; k++) { const dv = W.drv[k]; if (mask[k * 4] && dv && Math.abs(H[k] - dv + 1) <= 3) paintRoad(top.d, k * 4, mask[k * 4], 0); }
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1280; cv.getContext('2d').putImageData(new ImageData(top.d, 1280, 1280), 0, 0);
+  if (W.tex) W.tex.dispose(); const tex = W.tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8; tex.flipY = false; blockMat.uniforms.map.value = tex; blockMat.uniforms.uR.value = a.R;
+  for (let tj = 0; tj < 10; tj++) for (let ti = 0; ti < 10; ti++) { const m8 = buildBlocks(ti, tj, 8); worldGroup.add(m8); W.blocks.set(ti + '_' + tj, { ti, tj, m8, m4: null, used: 0 }); }
+  W.name = a.name; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); rebuildStatic();
+}
+// the world as square columns, 4 m or 8 m wide, for one 512 m tile; colours come from the map texture
+function buildBlocks(ti, tj, step) { const n = 512 / step, G = step === 4 ? W.lodH : W.H8, gw = SIZE / step, i0 = ti * n, j0 = tj * n, i1 = i0 + n, j1 = j0 + n, pos = [], nr = [], idx = [];
+  const quad = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz) => { const k = pos.length / 3; pos.push(ax * step, ay, az * step, bx * step, by, bz * step, cx * step, cy, cz * step, dx * step, dy, dz * step); nr.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const nb = (i, j, h) => i < i0 || j < j0 || i >= i1 || j >= j1 ? Math.min(i < 0 || j < 0 || i >= gw || j >= gw ? 0 : G[j * gw + i], Math.max(0, h - 8)) : G[j * gw + i];
+  for (let j = j0; j < j1; j++) { let i = i0; while (i < i1) { const h = G[j * gw + i]; let e = i + 1; while (e < i1 && G[j * gw + e] === h) e++; quad(i, h, j, i, h, j + 1, e, h, j + 1, e, h, j, 0, 1, 0); i = e; } }
+  for (const dz of [1, -1]) for (let j = j0; j < j1; j++) { let i = i0; while (i < i1) { const h = G[j * gw + i], hn = nb(i, j + dz, h); if (h <= hn) { i++; continue; } let e = i + 1; while (e < i1 && G[j * gw + e] === h && nb(e, j + dz, h) === hn) e++; const z = dz > 0 ? j + 1 : j; quad(i, h, z, i, hn, z, e, hn, z, e, h, z, 0, 0, dz); i = e; } }
+  for (const dx of [1, -1]) for (let i = i0; i < i1; i++) { let j = j0; while (j < j1) { const h = G[j * gw + i], hn = nb(i + dx, j, h); if (h <= hn) { j++; continue; } let e = j + 1; while (e < j1 && G[e * gw + i] === h && nb(i + dx, e, h) === hn) e++; const x = dx > 0 ? i + 1 : i; quad(x, h, j, x, hn, j, x, hn, e, x, h, e, dx, 0, 0); j = e; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(pos), 3)); g.setAttribute('nrm', new THREE.BufferAttribute(new Int8Array(nr), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ti * 512 + 256, 100, tj * 512 + 256), 480); const m = new THREE.Mesh(g, blockMat); m.userData.quads = idx.length / 6; return m; }
+// one detail tile: every 1 m column of the real world, as blocks
+function buildDetail(p, ti, tj) { const n = 512, d = p.d, pos = [], col = [], idx = [], Hh = new Uint8Array(n * n); for (let k = 0; k < n * n; k++) Hh[k] = d[(n * n + k) * 4];
+  { const mask = roadMask(n, ti * n, tj * n, 1); for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const k = z * n + x, m = mask[k * 4]; if (!m) continue; const lo = lodAt(W.drv, ti * n + x, tj * n + z), hi = lodAt(W.drvhi, ti * n + x, tj * n + z); if ((lo && Math.abs(Hh[k] - lo + 1) <= 2) || (hi && Math.abs(Hh[k] - hi + 1) <= 2)) paintRoad(d, k * 4, m, mask[k * 4 + 1]); } }
+  const quad = (a, b, c, e, r, g, bl, f) => { const k = pos.length / 3; pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], e[0], e[1], e[2]); for (let i = 0; i < 4; i++) col.push(r * f, g * f, bl * f); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const ox = ti * n, oz = tj * n, dark = new Float32Array(n * n); for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) dark[z * n + x] = outside(ox + x, oz + z) ? 0.5 : 1;
+  for (let z = 0; z < n; z++) { let x = 0; while (x < n) { const k = z * n + x, h = Hh[k], i = k * 4; let e = x + 1; while (e < n && Hh[z * n + e] === h && d[(z * n + e) * 4] === d[i] && d[(z * n + e) * 4 + 1] === d[i + 1] && d[(z * n + e) * 4 + 2] === d[i + 2] && dark[z * n + e] === dark[k]) e++;
+      quad([x, h, z], [x, h, z + 1], [e, h, z + 1], [e, h, z], d[i], d[i + 1], d[i + 2], dark[k]); x = e; } }
+  const side = (dx, dz, f) => { for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const k = z * n + x, h = Hh[k], nx = x + dx, nz = z + dz, edge = nx < 0 || nz < 0 || nx >= n || nz >= n, hn = edge ? Math.max(0, h - 3) : Hh[nz * n + nx];
+      if (h <= hn) continue; const i = k * 4, r = d[i], g = d[i + 1], b = d[i + 2], ff = f * dark[k];
+      if (dz) { let e = x + 1; while (e < n && Hh[z * n + e] === h && (edge ? Math.max(0, h - 3) : Hh[nz * n + e]) === hn && d[(z * n + e) * 4] === r && d[(z * n + e) * 4 + 1] === g && dark[z * n + e] === dark[k]) e++; const zz = dz > 0 ? z + 1 : z;
+        dz > 0 ? quad([x, h, zz], [x, hn, zz], [e, hn, zz], [e, h, zz], r, g, b, ff) : quad([e, h, zz], [e, hn, zz], [x, hn, zz], [x, h, zz], r, g, b, ff); x = e - 1; }
+      else { const xx = dx > 0 ? x + 1 : x; dx > 0 ? quad([xx, h, z + 1], [xx, hn, z + 1], [xx, hn, z], [xx, h, z], r, g, b, ff) : quad([xx, h, z], [xx, hn, z], [xx, hn, z + 1], [xx, h, z + 1], r, g, b, ff); } } };
+  side(0, 1, 0.8); side(0, -1, 0.62); side(1, 0, 0.72); side(-1, 0, 0.68);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(col), 3, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  const m = new THREE.Mesh(g, detailMat); m.position.set(ox, 0, oz); return m; }
+let detailMat;
+let frameNo = 0;
+function streamDetail() {
+  if (!W.name) return; frameNo++; const dist = camera.position.distanceTo(controls.target), tx = controls.target.x, tz = controls.target.z, want = [];
+  const near = (i, j) => Math.hypot(Math.max(i * 512 - tx, 0, tx - (i + 1) * 512), Math.max(j * 512 - tz, 0, tz - (j + 1) * 512));
+  if (dist < 2000) { const r = Math.min(1100, 300 + dist * 0.5); for (const key of W.tiles.keys()) { const [i, j] = key.split('_').map(Number), dd = near(i, j); if (dd < r) want.push([dd, key, i, j]); } want.sort((a, b) => a[0] - b[0]); want.length = Math.min(want.length, 12); }
+  const keep = new Set(want.map(w => w[1]));
+  for (const [key, m] of W.detail) if (!keep.has(key) && W.detail.size > 16 && m !== 1) { worldGroup.remove(m); m.geometry.dispose(); W.detail.delete(key); }
+  // 4 m blocks for the 40 tiles nearest the view, built two per frame; 8 m blocks beyond
+  const order = [...W.blocks.values()].map(b => [near(b.ti, b.tj), b]).sort((a, b) => a[0] - b[0]); let built = 0, live = 0;
+  order.forEach(([, b], rank) => { const want4 = rank < 40; if (want4) { b.used = frameNo; if (!b.m4 && built < 2) { b.m4 = buildBlocks(b.ti, b.tj, 4); worldGroup.add(b.m4); built++; } }
+    const dm = W.detail.get(b.ti + '_' + b.tj), showD = dm && dm !== 1 && keep.has(b.ti + '_' + b.tj); if (dm && dm !== 1) dm.visible = showD;
+    const show4 = !showD && want4 && !!b.m4; if (b.m4) { b.m4.visible = show4; live++; } b.m8.visible = !showD && !show4; });
+  if (live > 56) { const old = order.filter(([, b]) => b.m4 && b.used < frameNo).sort((a, b) => a[1].used - b[1].used).slice(0, live - 56); for (const [, b] of old) { worldGroup.remove(b.m4); b.m4.geometry.dispose(); b.m4 = null; } }
+  const next = want.find(w => !W.detail.has(w[1])); $('busy').style.display = next || W.loading ? 'block' : 'none'; $('busy').textContent = 'Sharpening to 1 m blocks';
+  if (next && W.loading < 2) { const [, key, i, j] = next, name = W.name; W.loading++; W.detail.set(key, 1);
+    pixels(name + '/d_' + i + '_' + j + '.png').then(p => { if (W.name !== name) return; const m = buildDetail(p, i, j); worldGroup.add(m); W.detail.set(key, m); }).catch(() => W.detail.delete(key)).finally(() => { W.loading--; }); }
+}
+// ---- things drawn over the world: they follow the road heights and ignore depth so they stay readable from high up
+function ribbon(pts, width, lift) { const pos = [], idx = []; for (let i = 0; i < pts.length; i++) { const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let dx = b[0] - a[0], dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    pos.push(p[0] - dz * width / 2, p[1] + lift, p[2] + dx * width / 2, p[0] + dz * width / 2, p[1] + lift, p[2] - dx * width / 2); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; }
+function segs(edges, width, lift) { const pos = [], idx = []; for (const i of edges) { const e = A.edges[i], a = P3(e[0], e[5]), b = P3(e[1], e[5]); let dx = b[0] - a[0], dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; dx = dx / l * width / 2; dz = dz / l * width / 2; const k = pos.length / 3;
+    pos.push(a[0] - dz, a[1] + lift, a[2] + dx, a[0] + dz, a[1] + lift, a[2] - dx, b[0] - dz, b[1] + lift, b[2] + dx, b[0] + dz, b[1] + lift, b[2] - dx); idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; }
+const P3 = (n, deck) => { const p = A.nodes[n]; return [p[0], groundY(p[0], p[1], deck), p[1]]; };
+const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, side: THREE.DoubleSide });
+function beacon(color, h, w) { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), flat(color, 0.85)); m.position.y = h / 2; g.add(m); const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 2.4, w * 2.4, w * 2.4), flat(color, 1)); cap.position.y = h; g.add(cap); g.userData.beacon = true; return g; }
+function ring(color, r0, r1) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 28), flat(color, 0.95)); m.rotation.x = -Math.PI / 2; m.renderOrder = 9; m.userData.ring = true; return m; }
+// a block-built patrol car, 4.6 m long, nose toward +z; drawn large from far away so it reads as a piece on the board
+const carMats = {}; const cm = c => carMats[c] || (carMats[c] = new THREE.MeshBasicMaterial({ color: c, transparent: true }));  // drawn after the road overlays so a route line never hides the car
+function policeCar() { const g = new THREE.Group(), B = (c, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cm(c)); m.position.set(x, y + h / 2, z); m.renderOrder = 20; g.add(m); return m; };
+  B(0x16181c, 2.1, 0.55, 4.6, 0, 0.3, 0); B(0xf4f4f0, 2.1, 0.56, 1.7, 0, 0.3, 0); B(0x16181c, 2, 0.7, 1.3, 0, 0.85, -1.45); B(0x16181c, 2, 0.7, 1.3, 0, 0.85, 1.55); B(0xf4f4f0, 2, 0.7, 1.7, 0, 0.85, 0); B(0x2d3a48, 1.8, 0.65, 2.2, 0, 1.5, -0.1); B(0xf4f4f0, 1.7, 0.1, 1.9, 0, 2.15, -0.1);
+  const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.4), cm(0xe5484d)), l2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.4), cm(0x3d8bff)); l1.renderOrder = l2.renderOrder = 20; l1.position.set(-0.45, 2.4, -0.1); l2.position.set(0.45, 2.4, -0.1); g.add(l1, l2); g.userData.lights = [l1, l2];
+  for (const [x, z] of [[-1, 1.5], [1, 1.5], [-1, -1.5], [1, -1.5]]) B(0x0c0c0c, 0.4, 0.7, 0.8, x, 0, z); g.userData.car = true; return g; }
+function barrier() { const g = new THREE.Group(); for (let i = -3; i <= 3; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 0.35), cm(i % 2 ? 0xf4f4f0 : 0xe5484d)); m.position.set(i * 1.4, 0.7, 0); m.renderOrder = 20; g.add(m); } return g; }
+const dispose = g => { while (g.children.length) { const o = g.children.pop(); o.traverse(m => m.geometry && m.geometry.dispose()); } };
+let zoneMesh, zoneAttr, leadAttr, zoneVer = -1, dyn, exitG, hovG, hovFor = null, hoverMark, carMark, pingMark, planG;
+function rebuildStatic() {
+  dispose(overlay);
+  // the stain: every road as a strip that knows when the car could first reach each end and whether it still leads out
+  const pos = [], tt = [], ll = [], idx = [];
+  A.edges.forEach((e, i) => { const a = P3(e[0], e[5]), b = P3(e[1], e[5]), w = e[2] <= 1 ? 18 : e[2] <= 4 ? 12 : e[2] <= 6 ? 8 : 5; let dx = b[0] - a[0], dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; dx = dx / l * w / 2; dz = dz / l * w / 2; const k = pos.length / 3;
+    pos.push(a[0] - dz, a[1] + 1.5, a[2] + dx, a[0] + dz, a[1] + 1.5, a[2] - dx, b[0] - dz, b[1] + 1.5, b[2] + dx, b[0] + dz, b[1] + 1.5, b[2] - dx); tt.push(0, 0, 0, 0); ll.push(1, 1, 1, 1); idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); zoneAttr = new THREE.Float32BufferAttribute(tt, 1); leadAttr = new THREE.Float32BufferAttribute(ll, 1); g.setAttribute('aT', zoneAttr); g.setAttribute('aL', leadAttr); g.setIndex(idx);
+  zoneMesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 } }, transparent: true, depthTest: false, side: THREE.DoubleSide,
+    vertexShader: 'attribute float aT; attribute float aL; varying float vT; varying float vL; void main(){ vT = aT; vL = aL; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uT; varying float vT; varying float vL; void main(){ if (vT > uT) discard; float edge = 1.0 - smoothstep(0.0, 6.0, uT - vT); gl_FragColor = vL > 0.5 ? vec4(0.92, 0.2, 0.22, 0.5 + 0.3 * edge) : vec4(0.62, 0.55, 0.56, 0.5); }' }));
+  zoneMesh.renderOrder = 5; overlay.add(zoneMesh); zoneVer = -1;
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(A.R, A.R, 150, 96, 1, true), flat(0x1b1b1b, 0.28)); wall.position.set(C, 60, C); wall.renderOrder = 4; overlay.add(wall);
+  const st = beacon(0xe5484d, 110, 7); st.position.set(...P3(A.start)); overlay.add(st);
+  for (const n of A.cams) { const b = beacon(0xffffff, 26, 3); b.position.set(...P3(n)); overlay.add(b); }
+  exitG = new THREE.Group(); dyn = new THREE.Group(); hovG = new THREE.Group(); planG = new THREE.Group(); overlay.add(exitG, dyn, hovG, planG); hovFor = null;
+  hoverMark = ring(0xf4c430, 16, 24); hoverMark.visible = false; overlay.add(hoverMark);
+  carMark = beacon(0x7a1f22, 70, 6); carMark.visible = false; overlay.add(carMark);
+  pingMark = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), flat(0xe5484d, 1)); pingMark.rotation.x = -Math.PI / 2; pingMark.visible = false; pingMark.renderOrder = 9; overlay.add(pingMark);
+  S.dirty = true;
+}
+const iconScale = () => Math.max(2.4, Math.min(18, camera.position.distanceTo(controls.target) / 260));
+function syncOverlay(now) {
+  const z = S.zone;
+  if (z.ver !== zoneVer) { zoneVer = z.ver; const a = zoneAttr.array, l = leadAttr.array; A.edges.forEach((e, i) => { const d0 = z.seen[e[0]], d1 = z.seen[e[1]], t = S.closed.get(i), ok = isFinite(d0) && isFinite(d1) && !(t !== undefined && Math.min(d0, d1) >= t); const u = ok ? d0 : 1e9, v = ok ? d1 : 1e9, ld = z.leads[e[0]] || z.leads[e[1]] ? 1 : 0; a[i * 4] = u; a[i * 4 + 1] = u; a[i * 4 + 2] = v; a[i * 4 + 3] = v; l[i * 4] = l[i * 4 + 1] = l[i * 4 + 2] = l[i * 4 + 3] = ld; }); zoneAttr.needsUpdate = true; leadAttr.needsUpdate = true;
+    dispose(exitG); for (const [, v] of z.exits) { const b = beacon(0xe5484d, 34, 3); b.position.set(...P3(v)); exitG.add(b); } }
+  zoneMesh.material.uniforms.uT.value = S.t;
+  if (S.dirty) { S.dirty = false; dispose(dyn);
+    for (const b of S.blocks) { const m = new THREE.Mesh(segs(b.edges, 14, 2.2), flat(0xf4c430, 0.9)); m.renderOrder = 6; dyn.add(m);
+      const e = A.edges[A.uadj[b.n][1]], p = A.nodes[e[0]], q = A.nodes[e[1]], rot = Math.atan2(q[0] - p[0], q[1] - p[1]) + Math.PI / 2; const pc = policeCar(); pc.position.set(...P3(b.n)); pc.position.y += 1; pc.rotation.y = rot; dyn.add(pc); const br = barrier(); br.position.copy(pc.position); br.rotation.y = rot; br.translateZ(4); br.userData.car = true; dyn.add(br); const rg = ring(0xf4c430, 10, 14); rg.position.set(...P3(b.n)); rg.position.y += 3; dyn.add(rg); }
+    const parked = new Map(); for (const u of S.units) { u.mark = null;
+      if (u.state === 'moving') { const m = new THREE.Mesh(ribbon(u.path.map(n => P3(n)), 6, 3), flat(0x3d8bff, 0.85)); m.renderOrder = 7; dyn.add(m); const tg = ring(0x3d8bff, 12, 17); tg.position.set(...P3(u.target)); tg.position.y += 3; dyn.add(tg); u.mark = policeCar(); dyn.add(u.mark); }
+      else if (u.state === 'idle') { const k = parked.get(u.home) || 0; parked.set(u.home, k + 1); const pc = policeCar(); pc.position.set(...P3(u.home)); pc.position.y += 1; pc.userData.slot = k; pc.userData.base = P3(u.home); if (S.pick === u.id) { const rg = ring(0xffffff, 12, 16); rg.position.set(...P3(u.home)); rg.position.y += 3; dyn.add(rg); } dyn.add(pc); } }
+    if (ended && S.car.trail.length > 1) { const pts = S.car.trail.map(n => P3(n)), cp = carPos(); pts.push([cp[0], groundY(cp[0], cp[1]), cp[1]]); const w = new THREE.Mesh(ribbon(pts, 11, 3.3), flat(0xffffff, 0.9)); w.renderOrder = 7; dyn.add(w); const m = new THREE.Mesh(ribbon(pts, 6, 3.5), flat(0x4a1012, 0.95)); m.renderOrder = 8; dyn.add(m); }
+    dispose(planG); if (ended && SC.plan && S.how !== 'sealed') for (const n of SC.plan) { const rg = ring(0xffffff, 14, 20); rg.position.set(...P3(n)); rg.position.y += 4; planG.add(rg); } }
+  // what the block under the pointer would do: who goes, by which way, and which roads close
+  const hi = hover >= 0 && !ended ? hoverInfo : null; if (hi !== hovFor) { hovFor = hi; dispose(hovG); if (hi && hi.unit) { const good = S.t + hi.eta + 0.5 < hi.car; const r = new THREE.Mesh(ribbon(hi.path.map(n => P3(n)), 6, 3.2), flat(good ? 0x46c06a : 0xff9a2e, 0.9)); r.renderOrder = 8; hovG.add(r); const c = new THREE.Mesh(segs(hi.roads, 14, 2.6), flat(0xf4c430, 0.6)); c.renderOrder = 8; hovG.add(c); } }
+  const k = iconScale(), blink = Math.floor(now / 220) % 2;
+  dyn.traverse(o => { if (o.userData.car) { o.scale.setScalar(k); if (o.userData.base) { const b = o.userData.base; o.position.set(b[0] + o.userData.slot * 3 * k, b[1] + 1, b[2]); } if (o.userData.lights) { o.userData.lights[0].visible = !!blink; o.userData.lights[1].visible = !blink; } } });
+  for (const u of S.units) if (u.state === 'moving' && u.mark) { const p = along(u.path, u.times, S.t); u.mark.position.set(p[0], groundY(p[0], p[1]) + 1, p[1]); u.mark.rotation.y = p[2]; }
+  const showCar = ended || $('show').checked, cp = carPos(); carMark.visible = showCar; carMark.position.set(cp[0], groundY(cp[0], cp[1]), cp[1]);
+  hoverMark.visible = hover >= 0 && !ended; if (hover >= 0) { const p = P3(hover); hoverMark.position.set(p[0], p[1] + 3, p[2]); }
+  pingMark.visible = !!(S.ping && S.t - S.ping.t < 14); if (pingMark.visible) { const p = P3(S.ping.n), r = 20 + (S.t - S.ping.t) * 14; pingMark.position.set(p[0], p[1] + 4, p[2]); pingMark.scale.set(r, r, 1); pingMark.material.opacity = 1 - (S.t - S.ping.t) / 14; }
+  const kb = Math.max(1, camera.position.distanceTo(controls.target) / 1400); overlay.traverse(o => { if (o.userData.beacon) o.scale.set(kb, Math.min(kb, 2.2), kb); else if (o.userData.ring) o.scale.set(kb, kb, 1); });
+  // tags on the most urgent ways out
+  const L = $('labels'), r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3(); let html = '';
+  if (!ended) for (const [t, n] of z.exits.slice(0, 6)) { const p = P3(n); v.set(p[0], p[1] + 34 * Math.min(kb, 2.2), p[2]).project(camera); if (v.z > 1) continue; html += '<div class="xl" style="left:' + Math.max(70, Math.min(r.width - 90, (v.x + 1) / 2 * r.width)).toFixed(0) + 'px;top:' + Math.max(96, Math.min(r.height - 8, (1 - v.y) / 2 * r.height)).toFixed(0) + 'px">' + fmt(t - S.t) + '<small>' + (A.nm[n] || '') + '</small></div>'; }
+  if (L.dataset.h !== html) { L.dataset.h = html; L.innerHTML = html; }
+}
+function pick3(e) { const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1, 0.5).unproject(camera), o = camera.position, d = v.sub(o).normalize();
+  if (d.y >= -0.01) return null; let t = Math.max(0, (o.y - 260) / -d.y);
+  for (; t < 20000; t += 3) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y < -5) break; if (x >= 0 && z >= 0 && x < SIZE && z < SIZE && y <= lodAt(W.lodLow, x | 0, z | 0) + 2) return [x, z]; } return null; }
+// the junction nearest the pointer on screen, so tall buildings and tilt never push the choice sideways
+function pickNode(e) { const hit = pick3(e); if (!hit) return -1; const r = renderer.domElement.getBoundingClientRect(), mx2 = e.clientX - r.left, my = e.clientY - r.top, d = camera.position.distanceTo(controls.target), v = new THREE.Vector3(); let best = -1, bd = 30;
+  for (const n of around(hit[0] | 0, hit[1] | 0, Math.max(40, Math.min(220, d * 0.05)))) { if (A.exit[n]) continue; const p = P3(n); v.set(p[0], p[1], p[2]).project(camera); const px = Math.hypot((v.x + 1) / 2 * r.width - mx2, (1 - v.y) / 2 * r.height - my) - (A.uadj[n].length > 4 ? 6 : 0); if (px < bd) { bd = px; best = n; } } return best; }
+let fly = null, lastPtr = null, repick = 0, tipTick = 0;
+function homeView() { fly = null; controls.target.set(C, lodAt(W.lodLow, C, C), C); camera.position.set(C, 3900, C + 3300); controls.update(); }
+function flyTo(x, z, dist) { const t = controls.target.clone(), p = camera.position.clone(), nt = new THREE.Vector3(x, groundY(x | 0, z | 0), z), dir = p.clone().sub(t).normalize().multiplyScalar(dist ?? p.distanceTo(t)); fly = { t0: performance.now(), t, p, nt, np: nt.clone().add(dir) }; }
+function init3d() {
+  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc3d8); worldGroup = new THREE.Group(); overlay = new THREE.Group(); scene.add(worldGroup, overlay);
+  detailMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  blockMat = new THREE.ShaderMaterial({ uniforms: { map: { value: null }, uR: { value: 2300 } }, side: THREE.DoubleSide,
+    vertexShader: 'attribute vec3 nrm; varying vec2 vUv; varying vec2 vXZ; varying float vS; void main(){ vXZ = position.xz; vUv = (position.xz - nrm.xz) / 5120.0; vS = nrm.y > 0.5 ? 1.0 : nrm.z > 0.5 ? 0.8 : nrm.z < -0.5 ? 0.62 : nrm.x > 0.5 ? 0.72 : 0.68; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; uniform float uR; varying vec2 vUv; varying vec2 vXZ; varying float vS; void main(){ vec3 c = texture2D(map, vUv).rgb * vS; if (distance(vXZ, vec2(2560.0)) > uR) c *= 0.5; gl_FragColor = vec4(c, 1.0); }' });
+  camera = new THREE.PerspectiveCamera(40, 1, 5, 30000); controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }; controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.screenSpacePanning = false; controls.maxPolarAngle = 1.3; controls.minDistance = 120; controls.maxDistance = 9000; controls.enableDamping = true; controls.zoomSpeed = 2.6;
+  const fit = () => { const r = $('world').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); sizeMap(); }; addEventListener('resize', fit); fit();
+  const el = renderer.domElement; let down = null;
+  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; fly = null; });
+  el.addEventListener('pointermove', e => { lastPtr = e; if (e.buttons || !S || !W.name) { $('tip').style.display = 'none'; return; } setHover(pickNode(e), e); });
+  // zooming in heads for the spot under the pointer, and the choice under the pointer is found again whenever the view moves
+  el.addEventListener('wheel', e => { fly = null; if (e.deltaY < 0 && W.name) { const h = pick3(e); if (h) { const dx = (h[0] - controls.target.x) * 0.22, dz = (h[1] - controls.target.z) * 0.22; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } } repick = 2; }, { capture: true, passive: true });
+  controls.addEventListener('change', () => { if (!repick) repick = 1; });
+  el.addEventListener('dblclick', e => { const h = pick3(e); if (h) flyTo(h[0], h[1], Math.max(300, camera.position.distanceTo(controls.target) * 0.45)); });
+  el.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5 && e.button === 0 && hover >= 0) send(hover, hoverInfo); down = null; });
+  el.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; lastPtr = null; });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+function setHover(n, e) { const tip = $('tip'); if (n !== hover) { hover = n; hoverInfo = null; } if (n < 0 || ended) { tip.style.display = 'none'; return; }
+  if (!hoverInfo) hoverInfo = preview(n);
+  const h = hoverInfo, r = $('world').getBoundingClientRect(), shut = S.blocks.some(b => b.n === n), going = S.units.some(u => u.target === n && u.state === 'moving'); let body;
+  if (shut) body = 'Already closed'; else if (going) body = 'A unit is on its way here'; else if (!h.unit) body = '<span class="bad">No free unit</span>'; else { const m = h.car - (S.t + h.eta), now = S.zone.open;
+    body = 'Unit ' + h.unit.id + ' gets here in ' + secs(h.eta) + '<br>' + (!isFinite(h.car) ? '<span class="good">The car cannot reach this</span>' : h.seen <= S.t ? '<span class="warn">The car may already be past here</span>' : m > 0.5 ? '<span class="good">Beats the car by ' + secs(m) + '</span>' : '<span class="bad">Too slow: the car could pass ' + secs(m) + ' earlier</span>') +
+      '<br>' + (h.after < now ? 'Ways out: ' + now + ' → <span class="good">' + h.after + '</span>' : isFinite(h.afterEsc) && h.afterEsc - S.zone.esc > 3 ? '<span class="good">Holds the car up by ' + secs(h.afterEsc - S.zone.esc) + '</span>' : 'Closes no way out on its own'); }
+  tip.innerHTML = '<b>' + (A.nm[n] || 'Junction') + '</b><br>' + body; tip.style.display = 'block'; tip.style.left = Math.max(4, Math.min(r.width - 270, e.clientX - r.left + 16)) + 'px'; tip.style.top = Math.max(4, Math.min(r.height - 90, e.clientY - r.top + 16)) + 'px'; }
+
+// =============================================================== the paper map, small in the corner or opened large
+const mc = $('map'), mx = mc.getContext('2d'), M = { img: {}, paths: null, name: '', zver: -1, zk: 0, zpath: null, dpath: null, order: null };
+function sizeMap() { const r = mc.getBoundingClientRect(), d = devicePixelRatio || 1; mc.width = r.width * d; mc.height = r.height * d; }
+function drawMap() {
+  if (!A || !S) return; const d = devicePixelRatio || 1, wpx = mc.width / d, s = wpx / (A.R * 2 + 240), off = wpx / 2 - C * s, big = $('mapbox').classList.contains('open');
+  if (M.name !== A.name) { M.name = A.name; M.paths = [0, 1, 2].map(() => new Path2D()); A.edges.forEach(([p, q, c]) => { const g = c <= 1 ? 0 : c <= 4 ? 1 : 2; M.paths[g].moveTo(...A.nodes[p]); M.paths[g].lineTo(...A.nodes[q]); }); M.zver = -1;
+    if (!M.img[A.name]) { const im = new Image(); im.src = A.name + '_map.png'; M.img[A.name] = im; } }
+  mx.setTransform(d, 0, 0, d, 0, 0); mx.fillStyle = '#e4dcc6'; mx.fillRect(0, 0, wpx, wpx); mx.setTransform(d * s, 0, 0, d * s, d * off, d * off); mx.lineCap = 'round';
+  const im = M.img[A.name]; if (im.complete && im.naturalWidth) { mx.imageSmoothingEnabled = true; mx.drawImage(im, 0, 0, SIZE, SIZE); }
+  const px = 1 / s; if (big) { mx.strokeStyle = '#fbf9f2'; mx.lineWidth = 1.2 * px; mx.stroke(M.paths[2]); } mx.strokeStyle = '#fbf9f2'; mx.lineWidth = (big ? 2.6 : 1.4) * px; mx.stroke(M.paths[1]); mx.strokeStyle = '#e9a23f'; mx.lineWidth = (big ? 3.6 : 2.2) * px; mx.stroke(M.paths[0]);
+  const z = S.zone; if (M.zver !== z.ver) { M.zver = z.ver; M.order = []; A.edges.forEach(([p, q], i) => { const m = Math.min(z.seen[p], z.seen[q]), t = S.closed.get(i); if (isFinite(m) && isFinite(Math.max(z.seen[p], z.seen[q])) && !(t !== undefined && m >= t)) M.order.push([m, i]); }); M.order.sort((a, b) => a[0] - b[0]); M.zk = 0; M.zpath = new Path2D(); M.dpath = new Path2D(); }
+  while (M.zk < M.order.length && M.order[M.zk][0] <= S.t) { const [p, q] = A.edges[M.order[M.zk][1]], pa = z.leads[p] || z.leads[q] ? M.zpath : M.dpath; pa.moveTo(...A.nodes[p]); pa.lineTo(...A.nodes[q]); M.zk++; }
+  mx.strokeStyle = 'rgba(150,135,138,.7)'; mx.lineWidth = (big ? 6 : 4) * px; mx.stroke(M.dpath); mx.strokeStyle = 'rgba(229,72,77,.65)'; mx.lineWidth = (big ? 7 : 5) * px; mx.stroke(M.zpath);
+  mx.beginPath(); mx.rect(-4000, -4000, 13120, 13120); mx.moveTo(C + A.R, C); mx.arc(C, C, A.R, 0, 6.3, true); mx.fillStyle = 'rgba(35,38,43,.55)'; mx.fill('evenodd');
+  const sq = (p, r, f) => { mx.fillStyle = f; mx.fillRect(p[0] - r * px, p[1] - r * px, 2 * r * px, 2 * r * px); mx.strokeStyle = '#1b1b1b'; mx.lineWidth = px; mx.strokeRect(p[0] - r * px, p[1] - r * px, 2 * r * px, 2 * r * px); };
+  const dot = (p, r, f) => { mx.beginPath(); mx.arc(p[0], p[1], r * px, 0, 6.3); mx.fillStyle = f; mx.fill(); mx.strokeStyle = '#fff'; mx.lineWidth = 1.5 * px; mx.stroke(); };
+  if (!ended) for (const [, v] of z.exits) dot(A.nodes[v], big ? 4 : 2.5, '#e5484d');
+  for (const n of A.cams) sq(A.nodes[n], 2.5, '#fff'); for (const u of S.units) if (u.state === 'idle') sq(A.nodes[u.home], 4, '#3d8bff');
+  mx.strokeStyle = '#f4c430'; mx.lineWidth = 5 * px; mx.beginPath(); for (const b of S.blocks) for (const i of b.edges) { const e = A.edges[i]; mx.moveTo(...A.nodes[e[0]]); mx.lineTo(...A.nodes[e[1]]); } mx.stroke();
+  for (const b of S.blocks) sq(A.nodes[b.n], 5, '#f4c430');
+  for (const u of S.units) if (u.state === 'moving') { mx.beginPath(); u.path.forEach((n, i) => i ? mx.lineTo(...A.nodes[n]) : mx.moveTo(...A.nodes[n])); mx.strokeStyle = 'rgba(61,139,255,.85)'; mx.lineWidth = 2 * px; mx.stroke(); dot(along(u.path, u.times, S.t), 4, '#3d8bff'); }
+  dot(A.nodes[A.start], 4.5, '#e5484d');
+  if (ended || $('show').checked) { const c = S.car; mx.beginPath(); c.trail.forEach((n, i) => i ? mx.lineTo(...A.nodes[n]) : mx.moveTo(...A.nodes[n])); mx.lineTo(...carPos()); mx.strokeStyle = '#4a1012'; mx.lineWidth = 2.5 * px; mx.stroke(); dot(carPos(), 4.5, '#7a1f22'); }
+  if (hover >= 0 && !ended) { const h = hoverInfo; if (h && h.unit) { mx.beginPath(); h.path.forEach((n, i) => i ? mx.lineTo(...A.nodes[n]) : mx.moveTo(...A.nodes[n])); mx.strokeStyle = S.t + h.eta + 0.5 < h.car ? '#2e9d52' : '#e5484d'; mx.lineWidth = 2.5 * px; mx.stroke(); } mx.beginPath(); mx.arc(...A.nodes[hover], 7 * px, 0, 6.3); mx.strokeStyle = '#f4c430'; mx.lineWidth = 2.5 * px; mx.stroke(); }
+  if (controls) { const t = controls.target, cp = camera.position; mx.beginPath(); mx.moveTo(cp.x, cp.z); mx.lineTo(t.x, t.z); mx.strokeStyle = '#1b1b1b'; mx.lineWidth = 1.5 * px; mx.stroke(); mx.beginPath(); mx.arc(t.x, t.z, 6 * px, 0, 6.3); mx.strokeStyle = '#1b1b1b'; mx.lineWidth = 2 * px; mx.stroke(); }
+  M.s = s; M.off = off;
+}
+const mapWorld = e => { const r = mc.getBoundingClientRect(); return [(e.clientX - r.left - M.off) / M.s, (e.clientY - r.top - M.off) / M.s]; };
+mc.addEventListener('pointermove', e => { if (!S || !$('mapbox').classList.contains('open')) return; const [x, z] = mapWorld(e); let n = nearest(x | 0, z | 0, Math.min(120, 14 / M.s)); if (n >= 0 && A.exit[n]) n = -1; setHover(n, e); });
+mc.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; hover = -1; });
+mc.addEventListener('click', e => { if (!S) return; const [x, z] = mapWorld(e); if ($('mapbox').classList.contains('open')) { if (hover >= 0) send(hover, hoverInfo); } else flyTo(Math.max(0, Math.min(SIZE - 1, x)), Math.max(0, Math.min(SIZE - 1, z)), Math.min(1300, camera.position.distanceTo(controls.target))); });
+function toggleMap() { const o = $('mapbox').classList.toggle('open'); $('mapbtn').textContent = o ? 'Close map' : 'Open map'; $('maplabel').textContent = o ? 'Map: click a junction to send a unit' : 'Map: click to look there'; sizeMap(); }
+$('mapbtn').onclick = toggleMap;
+
+// =============================================================== run
+function frame(now) { requestAnimationFrame(frame); if (!S || !W.name || W.name !== A.name) return;
+  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; step(dt * 3 * speed * auto); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
+  if (fly) { const k = Math.min(1, (now - fly.t0) / 700), s = k * k * (3 - 2 * k); controls.target.lerpVectors(fly.t, fly.nt, s); camera.position.lerpVectors(fly.p, fly.np, s); if (k >= 1) fly = null; }
+  controls.update(); if (repick) { repick = 0; if (lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.code === 'Home' || e.key === 'h' || e.key === 'H') homeView(); if (e.key === 'm' || e.key === 'M') toggleMap(); });
+$('go').onclick = () => { if (ended) $('over').style.display = 'grid'; else toggle(); }; $('again').onclick = () => newGame(SCEN.indexOf(SC)); $('heli').onclick = heli; $('maplabel').textContent = 'Map: click to look there';
+$('fast').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('fast').textContent = 'Speed: ' + ({ 1: 'normal', 2: 'fast', 0.5: 'slow' })[speed]; };
+init3d(); requestAnimationFrame(frame);
+Promise.all([fetch('arenas.json').then(r => r.json()), fetch('scenarios.json').then(r => r.ok ? r.json() : null).catch(() => null)]).then(([list, sc]) => { ARENAS = list;
+  SCEN = sc || list.map((a, i) => ({ id: a.name, a: i, start: a.start, head: 0, units: a.units, par: a.par, label: a.label, short: a.label.split(',')[0], tier: ['Easier', 'Medium', 'Hard'][i] }));
+  let go = SCEN.findIndex(x => unlocked(x) && stars(x) < 3); if (go < 0) go = 0;
+  // the website can open one level directly: play/?level=7
+  const q = new URLSearchParams(location.search), want = +q.get('level') - 1, direct = want >= 0 && want < SCEN.length && unlocked(SCEN[want]); if (q.get('home')) { $('home').href = q.get('home') === '1' ? '../' : '#'; }
+  return newGame(direct ? want : go, !direct); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p>'; });
+</script>
+</body>
+</html>
