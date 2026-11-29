@@ -150,4 +150,7 @@ $('fast').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('
 init3d(); requestAnimationFrame(frame);
 Promise.all([fetch('arenas.json').then(r => r.json()), fetch('scenarios.json').then(r => r.ok ? r.json() : null).catch(() => null)]).then(([list, sc]) => { ARENAS = list;
   SCEN = sc || list.map((a, i) => ({ id: a.name, a: i, start: a.start, head: 0, units: a.units, par: a.par, label: a.label, short: a.label.split(',')[0], tier: ['Easier', 'Medium', 'Hard'][i] }));
-  let go = SCEN.findIndex(x => unlocked(x) && stars(x) < 3); if (go < 0) go = 0; return newGame(go, true); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p>'; });
+  let go = SCEN.findIndex(x => unlocked(x) && stars(x) < 3); if (go < 0) go = 0;
+  // the website can open one level directly: play/?level=7
+  const q = new URLSearchParams(location.search), want = +q.get('level') - 1, direct = want >= 0 && want < SCEN.length && unlocked(SCEN[want]); if (q.get('home')) { $('home').href = q.get('home') === '1' ? '../' : '#'; }
+  return newGame(direct ? want : go, !direct); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p>'; });

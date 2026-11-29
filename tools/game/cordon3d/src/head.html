@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cordon</title>
+<title>OC Lockdown</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -20,7 +20,7 @@ body { background: var(--asphalt); color: var(--ink); font: 15px/1.45 var(--body
 #world { flex: 1; position: relative; min-width: 0; background: #9fc3d8; overflow: hidden; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 #panel { width: 320px; flex: none; background: var(--asphalt); border-left: 4px solid var(--paint); display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; }
-h1 { font: 400 48px/0.9 var(--display); margin: 0; letter-spacing: 1px; color: var(--paint); }
+h1 { font: 400 44px/0.9 var(--display); margin: 0; letter-spacing: 1px; color: var(--paint); }
 .sub { color: var(--dim); font-size: 13px; margin-top: 2px; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
 button { font: 600 13px var(--body); color: var(--ink); background: var(--asphalt-2); border: 2px solid var(--line); padding: 7px 6px; cursor: pointer; }
@@ -92,7 +92,7 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color
   <div id="over"><div class="box" id="overbox"><h2>Loading the world</h2><p>Fetching the real map of Orange County.</p></div></div>
 </div>
 <aside id="panel">
-  <div><h1>Cordon</h1><div class="sub">Close every way out before the getaway car reaches one. Real roads of Orange County.</div></div>
+  <div><h1><a id="home" href="#" style="color:inherit;text-decoration:none">OC Lockdown</a></h1><div class="sub">Close every way out before the getaway car reaches one. Real roads of Orange County.</div></div>
   <div class="card" id="lvlcard"><div class="row"><span class="k" id="lvlk">Level</span><span class="k" id="lvlt"></span></div><div id="lvln"></div><div class="ctl3" style="margin-top:8px"><button id="lvls">All levels</button><button id="lvlnext">Next level</button></div></div>
   <div class="card">
     <div class="row"><span class="k">Ways out open</span><span class="v alert" id="open">0</span></div>
