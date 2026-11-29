@@ -89,9 +89,9 @@ function send(n, info) {
   if (ended || n < 0 || S.blocks.some(b => b.n === n) || S.units.some(u => u.target === n && u.state === 'moving')) return false;
   const p = info || preview(n); if (!p.unit) { say('No free units. Call one back or wait.'); return false; }
   const u = p.unit, r = dijkstra([[u.home, 0]], A.uadj, A.w, UNITF); u.path = pathTo(r.P, n); u.times = u.path.map(q => r.D[q] + S.t); u.state = 'moving'; u.target = n; u.eta = S.t + r.D[n]; u.roads = p.roads; S.pick = 0; S.dirty = true;
-  say('Unit ' + u.id + ' to <b>' + (A.nm[n] || 'a junction') + '</b>, ' + secs(r.D[n]) + ' away.'); zone(); hoverInfo = null; ui(); return true;
+  say('Unit ' + u.id + ' to <b>' + (A.nm[n] || 'a junction') + '</b>, ' + secs(r.D[n]) + ' away.'); zone(); if (S.zone.open === 0) S.planned = true; hoverInfo = null; ui(); return true;
 }
-function recall(u) { if (ended || u.state !== 'moving') return; let i = 0; while (i < u.path.length - 1 && u.times[i + 1] <= S.t) i++; u.home = u.path[i]; u.state = 'idle'; u.target = -1; S.dirty = true; say('Unit ' + u.id + ' called back. It waits on <b>' + (A.nm[u.home] || 'the road') + '</b>.'); zone(); hoverInfo = null; ui(); }
+function recall(u) { if (ended || u.state !== 'moving') return; let i = 0; while (i < u.path.length - 1 && u.times[i + 1] <= S.t) i++; u.home = u.path[i]; u.state = 'idle'; u.target = -1; S.planned = false; S.dirty = true; say('Unit ' + u.id + ' called back. It waits on <b>' + (A.nm[u.home] || 'the road') + '</b>.'); zone(); hoverInfo = null; ui(); }
 function along(path, times, t) { let i = 0; while (i < path.length - 2 && times[i + 1] < t) i++; const a = A.nodes[path[i]], b = A.nodes[path[Math.min(i + 1, path.length - 1)]], f = path.length < 2 ? 0 : Math.min(1, Math.max(0, (t - times[i]) / Math.max(1e-6, times[i + 1] - times[i]))); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1])]; }
 function carPos() { const c = S.car; if (c.to < 0) return A.nodes[c.at]; const a = A.nodes[c.from], b = A.nodes[c.to], f = Math.min(1, Math.max(0, (S.t - c.t0) / Math.max(1e-6, c.t1 - c.t0))); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 // a confirmed position: the stain restarts from here
@@ -126,7 +126,7 @@ function step(dt) {
 }
 function heli() { if (ended || S.heli || !S.started) return; S.heli = true; const c = S.car; S.fix = [-1, -Infinity]; sighting(...(c.to < 0 ? [c.at, S.t] : c.turned ? [c.to, c.t1] : [c.from, c.t0]), 'Helicopter has the car near <b>' + (A.nm[c.to >= 0 ? c.to : c.at] || 'a side road') + '</b>. It cannot stay.'); ui(); }
 function finish(how) { ended = true; running = false; S.how = how; S.dirty = true;
-  const used = S.units.filter(u => u.state !== 'idle').length, open = S.zone.open; S.used = used;
+  const used = S.units.filter(u => u.state !== 'idle').length, open = how === 'caught' && S.planned ? 0 : S.zone.open; // a plan that sealed the area when it was sent is not luck S.used = used;
   let got = how === 'escaped' ? 0 : used <= A.par ? 3 : used <= A.par + 2 ? 2 : 1; if (how === 'caught' && open > 0) got = 1;
   const where = A.nm[S.car.to >= 0 ? S.car.to : S.car.at] || 'a side road', head = { caught: 'Caught', sealed: 'Sealed in', escaped: 'It got away' }[how];
   const body = how === 'caught' ? 'The car ran into your roadblock on ' + where + '.' + (open ? ' ' + open + (open === 1 ? ' way out was' : ' ways out were') + ' still uncovered, so that was luck: one star.' : '') : how === 'sealed' ? 'Every way out is closed. Units are moving in.' : 'The car left the area on ' + where + '.';
@@ -151,7 +151,7 @@ function ui() { const z = S.zone; $('clock').textContent = fmt(S.t); $('esc').te
 $('units').onclick = e => { const b = e.target.closest('[data-u]'); if (!b || !S) return; const u = S.units.find(x => x.id === +b.dataset.u); if (u.state === 'moving') recall(u); else if (u.state === 'idle') { S.pick = S.pick === u.id ? 0 : u.id; hoverInfo = null; ui(); } };
 const stars = sc => { try { return +(localStorage.getItem('cordon.' + sc.id) || 0); } catch (e) { return 0; } };
 const districts = () => [...new Set(SCEN.map(x => x.a))];
-const distOpen = d => { const ds = districts(); return d <= 0 || SCEN.filter(x => x.a === ds[d - 1]).reduce((t, x) => t + stars(x), 0) >= 4; };
+const distOpen = d => true; // every district is open from the start (Nima, 2026-11-29)
 const unlocked = sc => distOpen(districts().indexOf(sc.a));
 function tabs() { const i = SCEN.indexOf(SC); $('lvlk').textContent = 'Level ' + (i + 1) + ' of ' + SCEN.length; $('lvlt').textContent = SC.tier; $('lvln').textContent = SC.label; $('lvlnext').disabled = i + 1 >= SCEN.length || !unlocked(SCEN[i + 1]); }
 // the title and level screen

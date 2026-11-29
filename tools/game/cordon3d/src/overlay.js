@@ -141,7 +141,7 @@ $('mapbtn').onclick = toggleMap;
 
 // =============================================================== run
 function frame(now) { requestAnimationFrame(frame); if (!S || !W.name || W.name !== A.name) return;
-  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; step(dt * 3 * speed * auto); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
+  if (running) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const auto = S.zone.open === 0 ? 4 : 1; for (let g = dt * 3 * speed * auto; g > 1e-6 && running; g -= 0.1) step(Math.min(0.1, g)); if (hover >= 0 && Math.floor(now / 400) !== Math.floor((now - 17) / 400)) { hoverInfo = null; if (lastPtr && !lastPtr.buttons) setHover(hover, lastPtr); else hoverInfo = preview(hover); } ui(); }
   if (fly) { const k = Math.min(1, (now - fly.t0) / 700), s = k * k * (3 - 2 * k); controls.target.lerpVectors(fly.t, fly.nt, s); camera.position.lerpVectors(fly.p, fly.np, s); if (k >= 1) fly = null; }
   controls.update(); if (repick) { repick = 0; if (lastPtr && !lastPtr.buttons && !ended) setHover(pickNode(lastPtr), lastPtr); } streamDetail(); syncOverlay(now); renderer.render(scene, camera); drawMap(); }
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.code === 'Home' || e.key === 'h' || e.key === 'H') homeView(); if (e.key === 'm' || e.key === 'M') toggleMap(); });
