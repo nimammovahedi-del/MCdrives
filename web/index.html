@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blockville</title>
+<title>Map Craft</title>
 <meta name="description" content="Drive Orange County, one block at a time. A blocky 3D map of 11 Orange County cities, free in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Map Craft">
@@ -15,7 +15,11 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Map Craft logo over a blocky 3D view of Orange County">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Map Craft: drive Orange County">
 <meta name="twitter:image" content="https://mcmaps.pages.dev/assets/img/og.jpg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="drive/hud.css">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #8ec5ff; font-family: system-ui, sans-serif; }
@@ -59,7 +63,7 @@ import { expandMeta, packTiles } from './drive/meta.js';   // meta.json format 1
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const meta = expandMeta(await (await fetch('data/meta.json')).json());
-if (meta.name) { document.getElementById('areaname').textContent = meta.name + ', in blocks'; document.title = 'Blockville: ' + meta.name; }
+if (meta.name) { document.getElementById('areaname').textContent = meta.name + ', in blocks'; document.title = 'Map Craft: ' + meta.name; }
 const G = await (await fetch('roads.json')).json();
 
 // Binary data is plain .bin, or base64 inside JSON for hosts that only serve text types.

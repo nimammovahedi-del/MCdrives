@@ -441,7 +441,7 @@ def copy_web(site):
     shutil.copytree(ROOT / "web" / "vendor", site / "vendor", dirs_exist_ok=True)
     shutil.copytree(ROOT / "web" / "drive", site / "drive", dirs_exist_ok=True)
     home = ROOT / "web" / "home"
-    for f in home.glob("*.html"):
+    for f in [*home.glob("*.html"), *home.glob("*.ico")]:
         shutil.copy(f, site / f.name)
     shutil.copytree(home / "assets", site / "assets", dirs_exist_ok=True)
 
