@@ -534,13 +534,13 @@ function frame(now) { requestAnimationFrame(frame); if (!S || !W.name || W.name 
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); toggle(); } if (e.code === 'Home' || e.key === 'h' || e.key === 'H') homeView(); if (e.key === 'm' || e.key === 'M') toggleMap(); });
 $('go').onclick = () => { if (ended) $('over').style.display = 'grid'; else toggle(); }; $('again').onclick = () => newGame(SCEN.indexOf(SC)); $('heli').onclick = heli; $('maplabel').textContent = 'Map: click to look there';
 $('fast').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; $('fast').textContent = 'Speed: ' + ({ 1: 'normal', 2: 'fast', 0.5: 'slow' })[speed]; };
-init3d(); requestAnimationFrame(frame);
+try { init3d(); requestAnimationFrame(frame); } catch (e) { $('overbox').innerHTML = '<h2>This browser cannot show 3D</h2><p>OC Lockdown needs WebGL. Try a current version of Chrome, Edge, Firefox or Safari on a computer, with hardware acceleration turned on.</p>'; $('over').style.display = 'grid'; throw e; }
 Promise.all([fetch('arenas.json').then(r => r.json()), fetch('scenarios.json').then(r => r.ok ? r.json() : null).catch(() => null)]).then(([list, sc]) => { ARENAS = list;
   SCEN = sc || list.map((a, i) => ({ id: a.name, a: i, start: a.start, head: 0, units: a.units, par: a.par, label: a.label, short: a.label.split(',')[0], tier: ['Easier', 'Medium', 'Hard'][i] }));
   let go = SCEN.findIndex(x => unlocked(x) && stars(x) < 3); if (go < 0) go = 0;
   // the website can open one level directly: play/?level=7
   const q = new URLSearchParams(location.search), want = +q.get('level') - 1, direct = want >= 0 && want < SCEN.length && unlocked(SCEN[want]); if (q.get('home')) { $('home').href = q.get('home') === '1' ? '../' : '#'; }
-  return newGame(direct ? want : go, !direct); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p>'; });
+  return newGame(direct ? want : go, !direct); }).catch(e => { console.error(e); $('overbox').innerHTML = '<h2>The game did not load</h2><p>Reload the page to try again.</p><p class="sub">Reason: ' + String(e && e.message || e).replace(/</g, '&lt;').slice(0, 160) + '</p>'; $('over').style.display = 'grid'; });
 </script>
 </body>
 </html>
