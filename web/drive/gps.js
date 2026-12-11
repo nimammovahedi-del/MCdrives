@@ -74,7 +74,7 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
 
   // ---------- state
   let watch = null, wake = null, on = false;
-  let status = 'off', why = '', fix = null, prevRaw = null, lastAt = 0;
+  let status = 'off', why = '', fix = null, prevRaw = null, lastAt = 0; const hist = [];
   const est = { x: 0, z: 0, yaw: 0, speed: 0, has: false, e: null, fwd: 1, onRoad: false, acc: 0 };
   // where the shown car sits on the road graph between fixes ({ e, t, fwd } like a match), and a correction
   // offset that fades out, so a fix that disagrees moves the car over a moment instead of in one hop
@@ -95,10 +95,16 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
     // speed: the phone's own when it gives one (Doppler, steady), else from the last two fixes
     let spd = c.speed != null && c.speed >= 0 && isFinite(c.speed) ? c.speed : null;
     let mvYaw = null;
+    hist.push({ x: q.x, z: q.z, ts: p.timestamp }); while (hist.length > 2 && p.timestamp - hist[0].ts > 3200) hist.shift();
     if (prevRaw) {
       const dt = (p.timestamp - prevRaw.ts) / 1000, dd = Math.hypot(q.x - prevRaw.x, q.z - prevRaw.z);
       // a jump faster than 55 m/s (a first fix after a gap, a tunnel exit) says nothing about speed or heading
-      if (dt > 0.3 && dd / dt < 55) { if (spd == null) spd = dd / dt; if (dd > Math.max(3, c.accuracy * 0.5)) mvYaw = yawOf(q.x - prevRaw.x, q.z - prevRaw.z); }
+      if (dt > 0.3 && dd / dt < 55) {
+        // no speed from the phone (often on iPhones): the distance over the last few seconds, not one second
+        // (a few metres of GPS wander in one second reads as 10 mph)
+        if (spd == null) { const h0 = hist[0], span = (p.timestamp - h0.ts) / 1000; spd = span > 0.3 ? Math.hypot(q.x - h0.x, q.z - h0.z) / span : dd / dt; }
+        if (dd > Math.max(3, c.accuracy * 0.5)) mvYaw = yawOf(q.x - prevRaw.x, q.z - prevRaw.z);
+      } else hist.splice(0, hist.length - 1);
     }
     if (spd == null) spd = 0;
     if (spd < 0.8) spd = 0;   // standing still: GPS wander is not motion
@@ -128,7 +134,7 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
     start() {
       if (on) return true;
       if (!navigator.geolocation) { status = 'unsupported'; why = 'This browser cannot share your location.'; emit(); return false; }
-      on = true; status = 'waiting'; why = ''; fix = null; prevRaw = null; est.has = false; est.e = null; lastAt = performance.now();
+      on = true; status = 'waiting'; why = ''; fix = null; prevRaw = null; hist.length = 0; est.has = false; est.e = null; lastAt = performance.now();
       watch = navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
       keepAwake(); document.addEventListener('visibilitychange', onVis);
       emit(); return true;
@@ -160,7 +166,8 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
         if (side > 6 || ahead < -20 || ahead > 40) {
           shift.x += cx - tx; shift.z += cz - tz; pos = { e: T.e, t: T.t, fwd: T.fwd }; cx = tx; cz = tz;
         } else {
-          let w = v + Math.max(-(0.6 * v + 0.5), Math.min(5, ahead * 0.7));
+          const g = Math.sign(ahead) * Math.max(0, Math.abs(ahead) - 1.5);   // a metre or two either way is GPS wander
+          let w = v + Math.max(-(0.6 * v + 0.5), Math.min(5, g * 0.45));
           if (v < 0.5) w = ahead > 2 ? Math.min(1.5, ahead * 0.4) : 0;   // stopped: only creep up if clearly behind
           const n = advance(pos, Math.max(0, w) * dt); pos = { e: n.e, t: n.t, fwd: n.fwd }; cx = n.x; cz = n.z; tyaw = n.yaw;
         }

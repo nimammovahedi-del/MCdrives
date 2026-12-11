@@ -1,7 +1,8 @@
 name: Lane data
 
 # Lane arrows, freeway numbers and ramp signs for the driving card (tools/lanes.py): reads a built area's roads.json,
-# asks Overpass for the tags, and keeps lanes.json (plus the raw answer) as a run artifact to add to the built site.
+# asks Overpass for the tags, and pushes lanes.json (plus the raw answer) to the branch lanes/<area>, to add to the
+# built site.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,9 @@ on:
   push:
     paths: [tools/lanes.py, .github/workflows/lanes.yml]
     branches-ignore: [main]
+
+permissions:
+  contents: write
 
 jobs:
   lanes:
@@ -29,9 +33,9 @@ jobs:
           git show FETCH_HEAD:roads.json > site/roads.json
           git show FETCH_HEAD:data/meta.json > site/data/meta.json
       - run: python3 tools/lanes.py site --save-osm site/lanes-osm.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lanes-${{ matrix.area }}
-          path: |
-            site/lanes.json
-            site/lanes-osm.json
+      - name: Push to lanes/${{ matrix.area }}
+        run: |
+          mkdir out && cp site/lanes.json site/lanes-osm.json out/ && cd out
+          git init -q -b lanes/${{ matrix.area }} && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "lanes.json for built/${{ matrix.area }} from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:lanes/${{ matrix.area }}

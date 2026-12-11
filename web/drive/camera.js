@@ -10,7 +10,8 @@ export const CAMERAS = {
   // nearly top-down 2.5D: easiest to read, least 3D
   high: { label: 'High (2.5D)', h: [110, 170], back: [24, 40], ahead: [10, 24], turnH: 95, turnBack: 20, peek: 0.3, lead: 0.2, carY: 0.62 },
   // low chase cam: most immersive, least overview
-  chase: { label: 'Chase (low)', h: [9, 14], back: [18, 26], ahead: [30, 50], turnH: 22, turnBack: 22, peek: 0.25, lead: 0.4, carY: 0.72 },
+  // (it follows the car's own heading closely: a low camera that swings ahead of the car into a turn feels like sliding)
+  chase: { label: 'Chase (low)', h: [9, 14], back: [18, 26], ahead: [30, 50], turnH: 18, turnBack: 24, peek: 0.2, lead: 0.12, carY: 0.72, dirAhead: 9, spin: 3.4 },
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -65,18 +66,25 @@ export class DriveCamera {
     if (s.outDir && P.lead > 0 && tw > 0) target += wrap(Math.atan2(-s.outDir.x, -s.outDir.z) - target) * P.lead * tw;
     if (this.snap) { this.heading = target; this.hv = 0; }
     else {
-      const w = 2.6, err = wrap(target - this.heading);
+      const w = P.spin ?? 2.6, err = wrap(target - this.heading);
       this.hv += (w * w * err - 2 * w * this.hv) * dt; this.heading = wrap(this.heading + this.hv * dt);
     }
     const hd = this.heading + u.yaw, f = this._f.set(-Math.sin(hd), 0, -Math.cos(hd));
     const camPos = this._t.copy(s.p).addScaledVector(f, -camB); camPos.y = s.p.y + camH;
-    if (this.snap || u.idle < 0.3) this.pos.copy(camPos); else this.pos.lerp(camPos, ease(0, 6, dt));  // follow fingers directly
+    // smoothing works on the camera's offset from the car, not on its world position: a world-space lag would
+    // let the car pull away at speed and catch up when braking (the view "breathes" with every speed change)
+    this.rel ??= new THREE.Vector3(); this.relLook ??= new THREE.Vector3();
+    const wantRel = camPos.sub(s.p);
+    if (this.snap || u.idle < 0.3) this.rel.copy(wantRel); else this.rel.lerp(wantRel, ease(0, 6, dt));  // follow fingers directly
+    this.pos.copy(s.p).add(this.rel);
     // look point: ahead of the car, pulled toward the turn so its exit road is on screen
     const ah = (this.ahead + (this.extraAhead ?? 0) * (1 - free)) * u.zoom, lx = s.p.x + f.x * ah, lz = s.p.z + f.z * ah;
     let wx = lx, wz = lz;
     if (s.turnPoint && P.peek > 0 && tw > 0) { const pk = P.peek * tw * (1 - free); wx = lerp(lx, s.turnPoint.x, pk); wz = lerp(lz, s.turnPoint.z, pk); }
     const wantLook = this._t.set(wx, s.p.y, wz);
-    if (this.snap || u.idle < 0.3) this.look.copy(wantLook); else this.look.lerp(wantLook, ease(0, 5, dt));
+    wantLook.sub(s.p);
+    if (this.snap || u.idle < 0.3) this.relLook.copy(wantLook); else this.relLook.lerp(wantLook, ease(0, 5, dt));
+    this.look.copy(s.p).add(this.relLook);
     this.cam.position.copy(this.pos); this.cam.lookAt(this.look);
     // place the car lower on screen so more road ahead is visible (pitch the view by a screen offset)
     const { w: vw, h: vh, padTop, padBottom, padLeft } = this.viewport;
