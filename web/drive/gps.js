@@ -95,7 +95,7 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
     // speed: the phone's own when it gives one (Doppler, steady), else from the last two fixes
     let spd = c.speed != null && c.speed >= 0 && isFinite(c.speed) ? c.speed : null;
     let mvYaw = null;
-    hist.push({ x: q.x, z: q.z, ts: p.timestamp }); while (hist.length > 2 && p.timestamp - hist[0].ts > 3200) hist.shift();
+    hist.push({ x: q.x, z: q.z, ts: p.timestamp }); while (hist.length > 2 && p.timestamp - hist[0].ts > 2200) hist.shift();
     if (prevRaw) {
       const dt = (p.timestamp - prevRaw.ts) / 1000, dd = Math.hypot(q.x - prevRaw.x, q.z - prevRaw.z);
       // a jump faster than 55 m/s (a first fix after a gap, a tunnel exit) says nothing about speed or heading

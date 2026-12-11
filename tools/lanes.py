@@ -59,16 +59,18 @@ def fetch():
                 if "elements" in d and not d.get("remark", "").startswith("runtime error"): return d["elements"]
                 print(f"lanes: {host} {bb}: {d.get('remark')}", file=sys.stderr)
             except Exception as ex: print(f"lanes: {host} {bb} failed: {ex}", file=sys.stderr)
-            time.sleep(10 * (attempt + 1))
-        sys.exit(f"lanes: no Overpass server answered for {bb}")
-    STEP = 0.1; els = {}; lat = S
+            time.sleep(15 * (attempt + 1))
+        print(f"lanes: no Overpass server answered for {bb}; this tile gets no lane data", file=sys.stderr)
+        missed.append(bb); return []
+    STEP = 0.1; els = {}; lat = S; missed = []
     while lat < N:
         lon = W
         while lon < E:
             for el in ask(f"{lat},{lon},{min(N, lat + STEP)},{min(E, lon + STEP)}"): els[(el["type"], el["id"])] = el
             lon += STEP
         lat += STEP
-    return {"elements": list(els.values())}
+    if len(missed) * 4 > len(els) and not els: sys.exit("lanes: Overpass gave nothing")
+    return {"elements": list(els.values()), "missed": missed}
 
 osm = json.load(open(arg("--osm"))) if arg("--osm") else fetch()
 if arg("--save-osm"): json.dump(osm, open(arg("--save-osm"), "w"))
@@ -120,6 +122,7 @@ for el in osm["elements"]:
     if el["type"] == "node" and el.get("tags", {}).get("ref"):
         n = node_at(*xz(el["lat"], el["lon"]), r=3)
         if n is not None: exits.append([n, s(el["tags"]["ref"])])
+if osm.get("missed"): print(f"lanes: {len(osm['missed'])} tiles without data: {osm['missed']}", file=sys.stderr)
 out = {"v": 1, "edges": len(G["edges"]), "s": strs, "e": sorted(rows.values()), "x": exits}
 json.dump(out, open(f"{site}/lanes.json", "w"), separators=(",", ":"))
 kinds = collections.Counter(("lanes" if r[1] >= 0 or r[2] >= 0 else "") + ("ref" if r[3] >= 0 else "") + ("dest" if r[4] >= 0 else "") for r in rows.values())
