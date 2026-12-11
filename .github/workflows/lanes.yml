@@ -19,7 +19,7 @@ permissions:
 jobs:
   lanes:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -32,10 +32,21 @@ jobs:
           git fetch --depth 1 origin built/${{ matrix.area }}
           git show FETCH_HEAD:roads.json > site/roads.json
           git show FETCH_HEAD:data/meta.json > site/data/meta.json
-      - run: python3 tools/lanes.py site --save-osm site/lanes-osm.json
+      # A filtered Southern California extract instead of Overpass: one query for a county keeps timing out there
+      - name: OSM extract
+        run: |
+          sudo apt-get install -y -qq osmium-tool > /dev/null
+          curl -sSfL -o socal.pbf https://download.geofabrik.de/north-america/us/california/socal-latest.osm.pbf
+          BB=$(python3 -c "import json; s,w,n,e = json.load(open('site/data/meta.json'))['bbox']; print(f'{w},{s},{e},{n}')")
+          osmium extract -b "$BB" socal.pbf -o box.pbf --overwrite
+          osmium tags-filter box.pbf w/turn:lanes w/turn:lanes:forward w/turn:lanes:backward w/destination w/destination:ref \
+            'w/highway=motorway,trunk' n/highway=motorway_junction -o tags.pbf --overwrite
+          osmium export tags.pbf -f geojsonseq -o tags.geojson --overwrite --geometry-types=point,linestring
+          ls -la tags.geojson
+      - run: python3 tools/lanes.py site --geojson tags.geojson
       - name: Push to lanes/${{ matrix.area }}
         run: |
-          mkdir out && cp site/lanes.json site/lanes-osm.json out/ && cd out
+          mkdir out && cp site/lanes.json out/ && cd out
           git init -q -b lanes/${{ matrix.area }} && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "lanes.json for built/${{ matrix.area }} from ${{ github.sha }}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:lanes/${{ matrix.area }}

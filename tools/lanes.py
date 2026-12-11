@@ -1,9 +1,10 @@
 """Lane arrows, freeway numbers and ramp signs for the driving card, from OpenStreetMap, as a sidecar to roads.json.
 
-    lanes.py SITE_DIR [--osm FILE.json] [--save-osm FILE.json]
+    lanes.py SITE_DIR [--osm FILE.json | --geojson FILE] [--save-osm FILE.json]
 
 Reads SITE_DIR/roads.json and SITE_DIR/data/meta.json (for the map frame), fetches the tags it needs for the map's
-box from Overpass (or reads them from --osm, an Overpass JSON answer saved earlier with --save-osm), and writes
+box from Overpass (or reads them from --osm, an Overpass JSON answer saved earlier with --save-osm, or from
+--geojson, an `osmium export` of a filtered OSM extract: the Lane data workflow's way, much faster than Overpass), and writes
 SITE_DIR/lanes.json:
 
     {"v": 1, "edges": <edge count of the roads.json it was made for>, "s": [strings...],
@@ -72,7 +73,17 @@ def fetch():
     if len(missed) * 4 > len(els) and not els: sys.exit("lanes: Overpass gave nothing")
     return {"elements": list(els.values()), "missed": missed}
 
-osm = json.load(open(arg("--osm"))) if arg("--osm") else fetch()
+def from_geojson(path):
+    """osmium export (GeoJSON text sequence or a FeatureCollection) to the Overpass shape used below."""
+    txt = open(path).read().strip()
+    feats = json.loads(txt)["features"] if txt.startswith("{") and '"FeatureCollection"' in txt[:200] else [json.loads(l.lstrip("\x1e")) for l in txt.splitlines() if l.strip()]
+    els = []
+    for f in feats:
+        g, t = f.get("geometry") or {}, f.get("properties") or {}
+        if g.get("type") == "LineString": els.append({"type": "way", "tags": t, "geometry": [{"lon": x, "lat": y} for x, y in g["coordinates"]]})
+        elif g.get("type") == "Point": els.append({"type": "node", "tags": t, "lon": g["coordinates"][0], "lat": g["coordinates"][1]})
+    return {"elements": els}
+osm = from_geojson(arg("--geojson")) if arg("--geojson") else json.load(open(arg("--osm"))) if arg("--osm") else fetch()
 if arg("--save-osm"): json.dump(osm, open(arg("--save-osm"), "w"))
 
 # graph nodes on a 4 m grid, edges by their end nodes
