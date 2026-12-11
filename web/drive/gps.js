@@ -74,8 +74,11 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
 
   // ---------- state
   let watch = null, wake = null, on = false;
-  let status = 'off', why = '', fix = null, prevRaw = null, lastAt = 0;
+  let status = 'off', why = '', fix = null, prevRaw = null, lastAt = 0; const hist = [];
   const est = { x: 0, z: 0, yaw: 0, speed: 0, has: false, e: null, fwd: 1, onRoad: false, acc: 0 };
+  // where the shown car sits on the road graph between fixes ({ e, t, fwd } like a match), and a correction
+  // offset that fades out, so a fix that disagrees moves the car over a moment instead of in one hop
+  let pos = null, seq = 0; const shift = { x: 0, z: 0 };
   const listeners = new Set();
   const emit = () => { for (const f of listeners) f(api.state()); };
 
@@ -92,10 +95,16 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
     // speed: the phone's own when it gives one (Doppler, steady), else from the last two fixes
     let spd = c.speed != null && c.speed >= 0 && isFinite(c.speed) ? c.speed : null;
     let mvYaw = null;
+    hist.push({ x: q.x, z: q.z, ts: p.timestamp }); while (hist.length > 2 && p.timestamp - hist[0].ts > 2200) hist.shift();
     if (prevRaw) {
       const dt = (p.timestamp - prevRaw.ts) / 1000, dd = Math.hypot(q.x - prevRaw.x, q.z - prevRaw.z);
       // a jump faster than 55 m/s (a first fix after a gap, a tunnel exit) says nothing about speed or heading
-      if (dt > 0.3 && dd / dt < 55) { if (spd == null) spd = dd / dt; if (dd > Math.max(3, c.accuracy * 0.5)) mvYaw = yawOf(q.x - prevRaw.x, q.z - prevRaw.z); }
+      if (dt > 0.3 && dd / dt < 55) {
+        // no speed from the phone (often on iPhones): the distance over the last few seconds, not one second
+        // (a few metres of GPS wander in one second reads as 10 mph)
+        if (spd == null) { const h0 = hist[0], span = (p.timestamp - h0.ts) / 1000; spd = span > 0.3 ? Math.hypot(q.x - h0.x, q.z - h0.z) / span : dd / dt; }
+        if (dd > Math.max(3, c.accuracy * 0.5)) mvYaw = yawOf(q.x - prevRaw.x, q.z - prevRaw.z);
+      } else hist.splice(0, hist.length - 1);
     }
     if (spd == null) spd = 0;
     if (spd < 0.8) spd = 0;   // standing still: GPS wander is not motion
@@ -104,9 +113,11 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
     const yaw = gYaw ?? (est.has ? est.yaw : null), moving = spd > 1.5;
     const r = Math.max(25, Math.min(60, c.accuracy * 1.5));
     const m = match(q.x, q.z, yaw, moving, r, est.e != null ? { e: est.e, fwd: est.fwd } : null);
-    fix = { x: m ? m.x : q.x, z: m ? m.z : q.z, raw: q, m, yaw: m ? null : yaw, speed: spd, acc: c.accuracy, at: now };
+    // when the fix was taken, on this page's clock: phones hand fixes over a few hundred ms late
+    const late = Math.max(0, Math.min(2.5, (Date.now() - p.timestamp) / 1000)) || 0;
+    fix = { x: m ? m.x : q.x, z: m ? m.z : q.z, raw: q, m, yaw: m ? null : yaw, speed: spd, acc: c.accuracy, at: now - late * 1000, seq: ++seq };
     status = c.accuracy > 50 ? 'weak' : 'ok'; why = '';
-    if (!est.has) { est.x = fix.x; est.z = fix.z; est.speed = spd; est.has = true; if (m) { const a = advance(m, 0); est.yaw = a.yaw; } else if (yaw != null) est.yaw = yaw; }
+    if (!est.has) { est.x = fix.x; est.z = fix.z; est.speed = spd; est.has = true; pos = m ? { e: m.e, t: m.t, fwd: m.fwd } : null; shift.x = shift.z = 0; if (m) { const a = advance(m, 0); est.yaw = a.yaw; } else if (yaw != null) est.yaw = yaw; }
     est.e = m?.e ?? null; est.fwd = m?.fwd ?? 1; est.onRoad = !!m; est.acc = c.accuracy;
     lastAt = now; emit();
   }
@@ -123,7 +134,7 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
     start() {
       if (on) return true;
       if (!navigator.geolocation) { status = 'unsupported'; why = 'This browser cannot share your location.'; emit(); return false; }
-      on = true; status = 'waiting'; why = ''; fix = null; prevRaw = null; est.has = false; est.e = null; lastAt = performance.now();
+      on = true; status = 'waiting'; why = ''; fix = null; prevRaw = null; hist.length = 0; est.has = false; est.e = null; lastAt = performance.now();
       watch = navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
       keepAwake(); document.addEventListener('visibilitychange', onVis);
       emit(); return true;
@@ -138,18 +149,39 @@ export function createGps({ G, N, adj, geo, outsideAt = 300 }) {
       if (!on || !fix || !est.has) return null;
       const now = performance.now(), age = (now - fix.at) / 1000;
       if (age > 10 && status !== 'lost') { status = 'lost'; why = 'GPS signal lost'; emit(); }
+      // the speed shown is the phone's own, as it is (no smoothing: the driver compares it with the dashboard)
+      const v = age > 4 ? 0 : fix.speed;
       // where the latest fix says the car is now: carried on along the road at its speed, for at most 3 s
-      const go = fix.speed * Math.min(age, 3);
-      let tx = fix.x, tz = fix.z, tyaw = fix.yaw ?? est.yaw;
-      if (fix.m) { const a = advance(fix.m, go); tx = a.x; tz = a.z; if (fix.speed > 0.5 || age < 0.1) tyaw = a.yaw; }
+      const go = v * Math.min(age, 3);
+      let tx = fix.x, tz = fix.z, tyaw = fix.yaw ?? est.yaw, T = null;
+      if (fix.m) { T = advance(fix.m, go); tx = T.x; tz = T.z; if (v > 0.5 || age < 0.1) tyaw = T.yaw; }
       else if (fix.yaw != null) { tx += -Math.sin(fix.yaw) * go; tz += -Math.cos(fix.yaw) * go; }
-      // ease toward it (about a third of a second), jump if it is far (a tunnel exit, a first fix)
-      const gap = Math.hypot(tx - est.x, tz - est.z), k = gap > 80 ? 1 : 1 - Math.exp(-dt * 3.5);
-      est.x += (tx - est.x) * k; est.z += (tz - est.z) * k;
-      est.yaw += wrap(tyaw - est.yaw) * (gap > 80 ? 1 : 1 - Math.exp(-dt * 4));
-      const want = age > 4 ? 0 : fix.speed;   // no news for a while: show the car stopping, not cruising
-      est.speed += (want - est.speed) * (1 - Math.exp(-dt * 2.5));
-      return { x: est.x, z: est.z, yaw: est.yaw, speed: est.speed, onRoad: est.onRoad, edge: est.e, fwd: est.fwd, acc: est.acc, raw: fix.raw };
+      // On a road the car drives along the graph at the GPS speed, and closes the gap to that point by going a
+      // little faster or slower, never backwards. A gap that is sideways (a different road at a fork) or large
+      // moves the car onto the new point and fades the difference out instead.
+      let cx = est.x - shift.x, cz = est.z - shift.z;   // the car's own spot on the road, without the fading offset
+      if (T && pos) {
+        const fx = -Math.sin(est.yaw), fz = -Math.cos(est.yaw), gx = tx - cx, gz = tz - cz;
+        const ahead = gx * fx + gz * fz, side = Math.abs(gx * fz - gz * fx);
+        if (side > 6 || ahead < -20 || ahead > 40) {
+          shift.x += cx - tx; shift.z += cz - tz; pos = { e: T.e, t: T.t, fwd: T.fwd }; cx = tx; cz = tz;
+        } else {
+          const g = Math.sign(ahead) * Math.max(0, Math.abs(ahead) - 1.5);   // a metre or two either way is GPS wander
+          let w = v + Math.max(-(0.6 * v + 0.5), Math.min(5, g * 0.45));
+          if (v < 0.5) w = ahead > 2 ? Math.min(1.5, ahead * 0.4) : 0;   // stopped: only creep up if clearly behind
+          const n = advance(pos, Math.max(0, w) * dt); pos = { e: n.e, t: n.t, fwd: n.fwd }; cx = n.x; cz = n.z; tyaw = n.yaw;
+        }
+      } else if (T) { shift.x += cx - tx; shift.z += cz - tz; pos = { e: T.e, t: T.t, fwd: T.fwd }; cx = tx; cz = tz; }
+      else { pos = null; const k = 1 - Math.exp(-dt * 3.5); cx += (tx - cx) * k; cz += (tz - cz) * k; }
+      const gap = Math.hypot(shift.x, shift.z);
+      if (gap > 80) { shift.x = shift.z = 0; est.yaw = tyaw; }   // a tunnel exit, a first fix: just go there
+      const fade = Math.exp(-dt * 3); shift.x *= fade; shift.z *= fade;
+      est.x = cx + shift.x; est.z = cz + shift.z;
+      // the body turns smoothly through a corner instead of snapping to each piece of road
+      est.yaw += wrap(tyaw - est.yaw) * (1 - Math.exp(-dt * 7));
+      est.speed = v;
+      return { x: est.x, z: est.z, yaw: est.yaw, speed: est.speed, onRoad: est.onRoad, edge: est.e, fwd: est.fwd, acc: est.acc, raw: fix.raw,
+        fix: { x: fix.x, z: fix.z, speed: v, age, seq: fix.seq } };
     },
     /** where a new route should start: the node ahead when moving, else a point on the road under the car */
     startPoint() {

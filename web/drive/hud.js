@@ -58,6 +58,45 @@ function arrowInto(el, kind) {
   el.replaceChildren(c); el.dataset.kind = kind;
 }
 
+// ---------- lane arrows: one small pixel arrow per lane, the lanes to use lit, the others dimmed
+const LANE_KIND = { through: 'straight', none: 'straight', '': 'straight', left: 'left', sharp_left: 'left', slight_left: 'slight left',
+  right: 'right', sharp_right: 'right', slight_right: 'slight right', reverse: 'uturn', merge_to_left: 'straight', merge_to_right: 'straight' };
+export const laneKind = v => LANE_KIND[v] ?? 'straight';
+function lanesInto(el, lanes) {
+  const key = lanes ? lanes.map(l => l.kind + (l.on ? 1 : 0)).join(',') : '';
+  if (el.dataset.key === key) return; el.dataset.key = key;
+  if (!lanes) { el.replaceChildren(); el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.replaceChildren(...lanes.map(l => {
+    const d = document.createElement('div'); d.className = 'lane' + (l.on ? ' on' : '');
+    if (!arrowCache.has(l.kind)) arrowCache.set(l.kind, drawArrow(l.kind));
+    const c = document.createElement('canvas'); c.width = c.height = GRID; c.getContext('2d').drawImage(arrowCache.get(l.kind), 0, 0);
+    d.append(c); return d;
+  }));
+}
+// ---------- route-number signs, drawn in the same blocky way: Interstate (blue, red top), US (white),
+// California (green), anything else a plain white plate. ref: "I 405", "US 101", "SR 73", "CA 1", "CR S18"
+const shieldCache = new Map();
+export function shieldOf(ref) {
+  const m = /^(I|US|SR|CA)\s*-?\s*(\d+[A-Z]?)/.exec(ref || ''); if (!m) return null;
+  const k = m[1] + ' ' + m[2]; if (shieldCache.has(k)) return clone(shieldCache.get(k));
+  const n = m[2], W = n.length > 2 ? 30 : 24, H = 24, c = document.createElement('canvas'); c.width = W * 4; c.height = H * 4;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.scale(4, 4);
+  const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const kind = m[1] === 'I' ? 'i' : m[1] === 'US' ? 'us' : 'ca';
+  // a blocky shield outline: straight sides, a stepped point at the bottom
+  const rows = [];
+  for (let y = 0; y < H; y++) { const cut = y < 18 ? (y === 0 ? 2 : y === 1 ? 1 : 0) : Math.round((y - 17) * W / 14); rows.push([cut, W - cut]); }
+  rows.forEach(([a, b], y) => px(a, y, b - a, 1, '#000'));
+  rows.forEach(([a, b], y) => { if (y > 0 && y < H - 1 && b - a > 2) px(a + 1, y, b - a - 2, 1, kind === 'i' ? (y < 7 ? '#c8102e' : '#0b3b8c') : kind === 'us' ? '#fff' : '#1d6e2a'); });
+  if (kind === 'i') px(1, 7, W - 2, 1, '#fff');
+  g.fillStyle = kind === 'us' ? '#000' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 ${n.length > 2 ? 11 : 12}px Chakra, system-ui, sans-serif`;
+  g.fillText(n, W / 2, kind === 'i' ? 14.5 : 11.5);
+  shieldCache.set(k, c); return clone(c);
+}
+function clone(c) { const d = document.createElement('canvas'); d.width = c.width; d.height = c.height; d.getContext('2d').drawImage(c, 0, 0); d.className = 'shield'; return d; }
+
 // ---------- formatting
 export function fmtDist(m, units) {
   if (units === 'metric') {
@@ -76,7 +115,8 @@ const VERB = { left: 'Turn left', right: 'Turn right', 'slight left': 'Keep left
 export function createHud({ units = 'imperial', onMenu, onEnd } = {}) {
   const stage = document.getElementById('stage') ?? document.body;
   const card = document.createElement('div'); card.id = 'card'; card.className = 'hud';
-  card.innerHTML = `<div class="main panel"><div class="arrow slot"></div><div class="txt"><div class="dist t"></div><div class="name t"></div></div></div>
+  card.innerHTML = `<div class="main panel"><div class="arrow slot"></div><div class="txt"><div class="dist t"></div><div class="name t"></div><div class="sign t"></div></div></div>
+    <div class="lanes panel" style="display:none"></div>
     <div class="then panel"><span class="t">Then</span><div class="slot"></div><span class="tn t"></span></div>`;
   const bar = document.createElement('div'); bar.id = 'bar'; bar.className = 'hud panel';
   bar.innerHTML = `<div class="speed slot grey"><b class="t"></b><i class="t"></i></div>
@@ -86,7 +126,7 @@ export function createHud({ units = 'imperial', onMenu, onEnd } = {}) {
   stage.append(card, bar);
   const q = (r, s) => r.querySelector(s);
   const el = {
-    arrow: q(card, '.arrow'), dist: q(card, '.dist'), name: q(card, '.name'), then: q(card, '.then'), thenArrow: q(card, '.then .slot'), thenName: q(card, '.tn'),
+    arrow: q(card, '.arrow'), dist: q(card, '.dist'), name: q(card, '.name'), sign: q(card, '.sign'), lanes: q(card, '.lanes'), then: q(card, '.then'), thenArrow: q(card, '.then .slot'), thenName: q(card, '.tn'),
     spd: q(bar, '.speed b'), spdU: q(bar, '.speed i'), limit: q(bar, '.limit'), limitV: q(bar, '.limit b'),
     eta: q(bar, '.eta'), rest: q(bar, '.rest'), xp: q(bar, '.xp span'),
   };
@@ -98,9 +138,12 @@ export function createHud({ units = 'imperial', onMenu, onEnd } = {}) {
     show(v) { card.style.display = v ? '' : 'none'; bar.style.display = v ? '' : 'none'; },
     /** s: { kind, name, toNext, then?: {kind,name}, speed m/s, limit m/s|null, left m, leftSec, progress 0..1, arrived, rerouting, side?: 'left'|'right' } */
     update(s) {
-      const key = [s.kind, s.name, Math.round(s.toNext), s.then?.kind, s.then?.name, Math.round(s.speed * 2), Math.round(s.leftSec / 10), Math.round(s.left / 20), s.arrived, s.rerouting, s.limit, s.side].join('|');
+      const key = [s.kind, s.name, s.ref, s.sign, s.exit, s.lanes?.map(l => l.kind + l.on).join(), Math.round(s.toNext), s.then?.kind, s.then?.name, Math.round(s.speed * 2), Math.round(s.leftSec / 10), Math.round(s.left / 20), s.arrived, s.rerouting, s.limit, s.side].join('|');
       if (key === last) return; last = key;
       card.classList.toggle('warn', !!s.rerouting);
+      const plain = s.rerouting || s.arrived;
+      lanesInto(el.lanes, !plain && s.lanes && s.toNext < (s.fast ? 1600 : 500) ? s.lanes : null);
+      el.sign.textContent = ''; el.sign.style.display = 'none';
       if (s.rerouting) {
         arrowInto(el.arrow, 'uturn'); el.dist.textContent = 'Rerouting'; el.name.textContent = 'Finding a new route'; el.then.style.display = 'none';
       } else if (s.arrived) {
@@ -108,11 +151,17 @@ export function createHud({ units = 'imperial', onMenu, onEnd } = {}) {
       } else {
         arrowInto(el.arrow, s.kind);
         const [n, u] = fmtDist(s.toNext, units); el.dist.innerHTML = `${n}<small>${u}</small>`;
-        card.classList.toggle('soon', s.toNext < 60 && s.kind !== 'straight');
+        card.classList.toggle('soon', (s.toNext < 60 || s.toNext < s.speed * 6) && s.kind !== 'straight');
         // the destination's side of the street, once it is the next thing ahead
-        el.name.textContent = roadName(s.name) + (s.kind === 'arrive' && s.side ? ` · on the ${s.side}` : '');
+        // the road's number as a sign in front of its name (a freeway's "I 405" name is the sign alone)
+        const sh = s.ref ? shieldOf(s.ref) : null, nm = roadName(s.name) + (s.kind === 'arrive' && s.side ? ` · on the ${s.side}` : '');
+        if (sh) { el.name.replaceChildren(sh, document.createTextNode(/^(I|US|SR|CA)-?\d/.test(nm) && nm.replace(/-/, ' ').startsWith(s.ref.replace(/-/, ' ')) ? nm.slice(nm.indexOf(' ', 3) + 1 || nm.length) : nm)); }
+        else el.name.textContent = nm;
+        // a ramp's sign (where it goes) and the exit number, small under the name
+        const sub = [s.exit ? `Exit ${s.exit}` : '', s.sign ?? ''].filter(Boolean).join(' · ');
+        if (sub) { el.sign.textContent = sub; el.sign.style.display = ''; }
         el.name.title = `${VERB[s.kind]} ${s.name}`;
-        if (s.then) { el.then.style.display = ''; arrowInto(el.thenArrow, s.then.kind); el.thenName.textContent = roadName(s.then.name); }
+        if (s.then) { el.then.style.display = ''; arrowInto(el.thenArrow, s.then.kind); const ts = s.then.ref ? shieldOf(s.then.ref) : null; el.thenName.replaceChildren(...(ts ? [ts] : []), document.createTextNode(roadName(s.then.name))); }
         else el.then.style.display = 'none';
       }
       el.spd.textContent = Math.round(s.speed * (units === 'metric' ? 3.6 : 2.23694));

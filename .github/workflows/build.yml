@@ -170,6 +170,12 @@ jobs:
           fi
           cp build/$AREA/report.json public/report.json
           du -sh public
+      # Lane arrows, route numbers and ramp signs for the turn card (tools/lanes.py). Optional: when Overpass is
+      # down the site is published without them and the card simply shows no lanes.
+      - name: Lane data
+        continue-on-error: true
+        timeout-minutes: 40
+        run: python tools/lanes.py public
       - uses: actions/upload-artifact@v4
         with:
           name: site-${{ env.AREA }}

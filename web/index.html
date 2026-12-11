@@ -61,6 +61,10 @@ const params = new URLSearchParams(location.search);
 const meta = expandMeta(await (await fetch('data/meta.json')).json());
 if (meta.name) { document.getElementById('areaname').textContent = meta.name + ', in blocks'; document.title = 'Blockville: ' + meta.name; }
 const G = await (await fetch('roads.json')).json();
+// lane arrows, route numbers and ramp signs (tools/lanes.py), when the site has them for this roads.json
+const LN = await fetch('lanes.json').then(r => r.ok ? r.json() : null).catch(() => null);
+const laneInfo = new Map(), exitAt = new Map();
+if (LN && LN.edges === G.edges.length) { for (const [i, f, b, r, d] of LN.e) laneInfo.set(i, { f: LN.s[f], b: LN.s[b], ref: LN.s[r], dest: LN.s[d] }); for (const [n, x] of LN.x) exitAt.set(n, LN.s[x]); }
 
 // Binary data is plain .bin, or base64 inside JSON for hosts that only serve text types.
 // meta.base: where the packs, height tiles and map tiles live when they are too large for this host (an address
@@ -141,7 +145,10 @@ const smoothY = (x, z, deck = false) => { const v = [[0,0],[2,0],[-2,0],[0,2],[0
 const phoneLike = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 const renderer = new THREE.WebGLRenderer({ antialias: params.has('aa') ? params.get('aa') === '1' : !phoneLike, powerPreference: 'low-power' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, +(params.get('dpr') ?? (phoneLike ? 1.5 : 2))));
-const FPS = +(params.get('fps') ?? 30);
+// frame cap: 30 fps saves battery when parked or browsing; while the car is moving it draws up to 60 fps, as long
+// as the phone keeps up (two seconds of frames that take too long drop it back to 30 for the rest of the visit)
+const FPS_SET = params.get('fps'), FPS_MOVE = +(FPS_SET ?? 60), FPS_IDLE = +(FPS_SET ?? 30);
+let FPS = FPS_IDLE, slowFor = 0, fpsDown = false;
 const stageEl = $('stage');
 stageEl.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -476,6 +483,36 @@ function yAt(d, T = trip) { const t = Math.max(0, Math.min(T.prof.length - 1.001
 // vias: stops on the way, [{ node, name }], driven in order before toNode
 // toNode (and a via's node) may also be an arrival target, { edge, t, point, side, addr } from web/drive/arrival.js:
 // the trip then ends on that point of the edge, and the arrival says which side the destination is on
+// what the turn card shows besides the arrow, for the manoeuvre at node k of route r: the lanes to use (from the
+// last tagged stretch within 150 m before it), the route number of the road it leads onto, and for a ramp where it
+// goes and the exit number. A ramp is named after the road it leads to when it has no sign.
+const LANE_OK = { left: ['left', 'sharp_left'], 'slight left': ['slight_left', 'left'], right: ['right', 'sharp_right'], 'slight right': ['slight_right', 'right'],
+  straight: ['through', 'none', ''], uturn: ['reverse'] };
+const infoOf = e => laneInfo.get(e.k >> 1);
+function signsAt(r, cum, k, kind) {
+  const out = {};
+  // lanes: the stretch leading into the junction
+  for (let j = k - 1; j >= 0 && cum[k] - cum[j + 1] < 150; j--) {
+    const inf = infoOf(r.edges[j]), tl = inf && (r.edges[j].k & 1 ? inf.b : inf.f); if (!tl) continue;
+    const want = LANE_OK[kind] ?? LANE_OK.straight;
+    const lanes = tl.split('|').map(v => { const ts = v.split(';'); const hit = want.find(w => ts.includes(w)); return { kind: hit != null ? laneKindOf(hit) : laneKindOf(ts[0]), on: hit != null }; });
+    // only worth showing when some lanes are right and some are not
+    if (lanes.some(l => l.on) && lanes.some(l => !l.on)) out.lanes = lanes;
+    break;
+  }
+  // the road this leads onto: skip over ramps to the first road with a name
+  let j = k; while (j < r.edges.length - 1 && (G.names[r.edges[j].nm] === 'ramp' || !G.names[r.edges[j].nm]) && cum[j] - cum[k] < 3000) j++;
+  const onto = r.edges[j], ramp = G.names[r.edges[k].nm] === 'ramp';
+  out.ref = infoOf(r.edges[k])?.ref ?? infoOf(onto)?.ref ?? (/^(I|US|SR|CA) \d/.test(G.names[onto.nm]) ? G.names[onto.nm].replace(/ (Truck|HOV|Express)$/, '') : null);
+  if (ramp) {
+    const d = infoOf(r.edges[k])?.dest, [dref, dto] = (d ?? '|').split('|');
+    out.name = (dref ? dref.split(' / ')[0] : '') || G.names[onto.nm] || 'the ramp';
+    if (dref && !out.ref) out.ref = dref.split(' / ')[0];
+    out.sign = dto || null; out.exit = exitAt.get(r.nodes[k]) ?? null; out.rampName = true;
+  }
+  return out;
+}
+const laneKindOf = v => ({ through: 'straight', none: 'straight', '': 'straight', left: 'left', sharp_left: 'left', slight_left: 'slight left', right: 'right', sharp_right: 'right', slight_right: 'slight right', reverse: 'uturn' })[v] ?? 'straight';
 async function startTrip(toNode, name, vias = []) {
   const seq = ++tripSeq, target = toNode != null && typeof toNode === 'object' ? toNode : null;
   toNode = nodeAt(toNode); vias = vias.map(v => ({ ...v, node: nodeAt(v.node) }));
@@ -498,7 +535,7 @@ async function startTrip(toNode, name, vias = []) {
     if (abs < 35 && !changed) continue;
     if (abs < 20 && adj[r.nodes[k]].length <= 2) continue;
     const kind = abs > 150 ? 'uturn' : abs > 50 ? (ang > 0 ? 'right' : 'left') : abs > 20 ? (ang > 0 ? 'slight right' : 'slight left') : 'straight';
-    steps.push({ at: cum[k], kind, name: G.names[r.edges[k].nm] || 'the road ahead', point: pts[k], out: b.clone().normalize() });
+    steps.push({ at: cum[k], kind, name: G.names[r.edges[k].nm] || 'the road ahead', point: pts[k], out: b.clone().normalize(), ...signsAt(r, cum, k, kind) });
   }
   const stops = vias.map((v, i) => ({ ...v, k: viaAt[i], at: cum[viaAt[i]] }));
   for (const v of stops) if (v.k > 0 && v.k < pts.length - 1) steps.push({ at: v.at, kind: 'stop', name: v.name, point: pts[v.k], out: pts[v.k + 1].clone().sub(pts[v.k]).normalize() });
@@ -981,7 +1018,7 @@ function setFollow(on) {
   if (on === following) return;
   if (on) {
     if (!gps.start()) return chip.show({ icon: icon('me', '#2f6fe0', '#9cc2ff'), title: 'Location not available', sub: gps.state().why, actions: [{ label: 'Close', fn: () => chip.hide() }] });
-    following = true; offSince = 0; if (mode !== 'nav') setMode('nav'); snap = true;
+    following = true; offSince = 0; liveWas = false; liveYaw = null; poseShift.set(0, 0, 0); if (mode !== 'nav') setMode('nav'); snap = true;
   } else { hereNode(); gps.stop(); following = false; paused = !!trip; $('pause').firstChild.textContent = paused ? 'Resume' : 'Pause'; }
   document.body.classList.toggle('following', following); btnKey = ''; gbStamp = 0; dirty = true;
   whereTo.querySelector('small').textContent = following ? 'Following your location' : 'Stopped where you were';
@@ -1011,25 +1048,52 @@ async function liveReroute() {
   const left = trip.stops.filter(v => v.at > dist + 5).map(({ node, name }) => ({ node, name }));
   try { await go(trip.target ?? trip.toNode, trip.destName, left); } finally { rerouting = false; offSince = 0; offFrom = 0; }
 }
-// put the car where the phone is
+// put the car where the phone is. On the route the car is a point travelling along it: each frame it moves at
+// the phone's speed, a little faster or slower to close the gap to where the latest fix (carried on to now)
+// says it is, and never backwards. Off the route it is gps.js's own smoothed spot on the road graph.
+// A change between the two, or a big correction, fades in over a moment (poseShift) instead of hopping.
+const poseShift = new THREE.Vector3(), lastPose = new THREE.Vector3(); let liveYaw = null, liveWas = false;
 function livePose(g, dt) {
-  let y = NaN, x = g.x, z = g.z; liveOnRoute = false;
+  let y = NaN, x = g.x, z = g.z, yaw = g.yaw; const wasOn = liveOnRoute; liveOnRoute = false;
+  speed = g.speed;
   if (trip) {
-    const pr = projectTrip(x, z, dist), tol = Math.max(25, Math.min(50, g.acc || 0));
-    if (pr && pr.off < tol) { dist = Math.max(0, Math.min(trip.L, pr.d)); offSince = 0; offFrom = 0; liveOnRoute = true; }
+    const f = g.fix, pr = projectTrip(f.x, f.z, dist), tol = Math.max(25, Math.min(50, g.acc || 0));
+    if (pr && pr.off < tol) {
+      offSince = 0; offFrom = 0; liveOnRoute = true;
+      const want = Math.min(trip.L, pr.d + f.speed * Math.min(f.age, 3)), gap = want - dist;
+      if (!wasOn || Math.abs(gap) > 40) dist = Math.max(0, want);
+      else {
+        const g = Math.sign(gap) * Math.max(0, Math.abs(gap) - 1.5);   // a metre or two either way is GPS wander
+        let w = f.speed + Math.max(-(0.6 * f.speed + 0.5), Math.min(5, g * 0.45));
+        if (f.speed < 0.5) w = gap > 2 ? Math.min(1.5, gap * 0.4) : 0;
+        dist = Math.min(trip.L, dist + Math.max(0, w) * dt);
+      }
+    }
     // just starting: the route begins at the node ahead, so the car may still be short of it
     else if (dist < 1 && Math.hypot(x - trip.pts[0].x, z - trip.pts[0].z) < 150) { offSince = 0; offFrom = 0; }
     // wall-clock time off the route (a slow phone may draw only a few frames a second)
     else if (g.speed > 2) { const t = performance.now(); offFrom ||= t; offSince = (t - offFrom) / 1000; if (offSince > 4 && t - lastReroute > 8000) liveReroute(); }
-    speed = g.speed;
-    if (liveOnRoute) { const q = along(dist).p; x = q.x; z = q.z; y = yAt(dist); }
+    if (liveOnRoute) {
+      const q = along(dist).p, a = along(Math.max(0, dist - 4)).p, b = along(Math.min(trip.L, dist + 4)).p;
+      x = q.x; z = q.z; y = yAt(dist);
+      if (Math.hypot(b.x - a.x, b.z - a.z) > 0.5) yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z)); else yaw = liveYaw ?? g.yaw;
+    }
   }
-  if (isNaN(y)) {
+  // switching between the route and the free spot (or the first frame): fade the difference out
+  if (liveWas && liveOnRoute !== wasOn) poseShift.set(lastPose.x - x, 0, lastPose.z - z);
+  liveWas = true;
+  if (poseShift.lengthSq() > 6400) poseShift.set(0, 0, 0);
+  poseShift.multiplyScalar(Math.exp(-dt * 3));
+  lastPose.set(x + poseShift.x, 0, z + poseShift.z);
+  x = lastPose.x; z = lastPose.z;
+  // the body turns smoothly through a corner instead of snapping to each piece of road
+  liveYaw = liveYaw == null ? yaw : liveYaw + Math.atan2(Math.sin(yaw - liveYaw), Math.cos(yaw - liveYaw)) * (1 - Math.exp(-dt * 7));
+  if (isNaN(y) || poseShift.lengthSq() > 0.04) {
     y = smoothY(x, z, g.edge != null && !!G.edges[g.edge][6]);
     if (isNaN(y)) { if (!hReady(x, z)) packsNear(x, z, 2).forEach(hload); y = car.position.y || 1; }
   }
-  if (Math.hypot(x - car.position.x, z - car.position.z) > 0.01 || car.rotation.y !== g.yaw) dirty = true;
-  car.position.set(x, y, z); car.rotation.set(0, g.yaw, 0); heading = g.yaw;
+  if (Math.hypot(x - car.position.x, z - car.position.z) > 0.01 || car.rotation.y !== liveYaw) dirty = true;
+  car.position.set(x, y, z); car.rotation.set(0, liveYaw, 0); heading = liveYaw;
 }
 const GB_ST = { waiting: 'Finding you…', lost: 'GPS signal lost', unsupported: 'This browser cannot share your location' };
 function updateGpsBox(now, live) {
@@ -1163,7 +1227,9 @@ let layoutTimer = 0; const applyLayoutSoon = () => { clearTimeout(layoutTimer); 
 addEventListener('pointerdown', () => dirty = true); addEventListener('wheel', () => dirty = true); addEventListener('keydown', () => dirty = true);
 function frame(now = performance.now()) {
   requestAnimationFrame(frame);
+  FPS = !fpsDown && mode === 'nav' && trip && speed > 0.5 ? FPS_MOVE : FPS_IDLE;
   if (FPS < 60 && now - lastFrame < 1000 / FPS - 2) return;   // frame cap
+  if (FPS > FPS_IDLE && lastFrame) { const ft = now - lastFrame; slowFor = ft > 24 ? slowFor + ft : Math.max(0, slowFor - ft); if (slowFor > 2000) { fpsDown = true; slowFor = 0; } }
   lastFrame = now;
   const dt = Math.min(clock.getDelta(), 0.1);
   const live = following ? gps.step(dt) : null;
@@ -1195,7 +1261,7 @@ function frame(now = performance.now()) {
     const endTol = following ? 15 : 0.5;   // GPS stops are rarely exactly on the point
     if (dist >= trip.L - endTol && speed < 0.2) curNode = trip.toNode;
     if (mode === 'nav') {
-      const ahead2 = along(dist + 20); const dir = ahead2.p.clone().sub(p).setY(0);
+      const ahead2 = along(dist + (CAMERAS[dcam.preset]?.dirAhead ?? 20)); const dir = ahead2.p.clone().sub(p).setY(0);
       if (following && !liveOnRoute) dir.set(0, 0, 0);   // off the route: look where the car points
       if (dir.lengthSq() < 0.01) dir.set(-Math.sin(heading), 0, -Math.cos(heading)); else dir.normalize();
       if (snap) { dcam.snap = true; snap = false; }
@@ -1206,8 +1272,8 @@ function frame(now = performance.now()) {
       const tNow = trip.tcum[k - 1] + (trip.tcum[k] - trip.tcum[k - 1]) * Math.min(1, Math.max(0, frac));
       const lim = trip.edges[Math.min(k - 1, trip.edges.length - 1)][6];
       hud.update({
-        kind: next.kind, name: next.name, toNext,
-        then: after && after.at - next.at < 260 && next.kind !== 'arrive' ? { kind: after.kind, name: after.name } : null,
+        kind: next.kind, name: next.name, toNext, ref: next.ref, sign: next.sign, exit: next.exit, lanes: next.lanes, fast: speed > 20,
+        then: after && after.at - next.at < 260 && next.kind !== 'arrive' ? { kind: after.kind, name: after.name, ref: after.ref } : null,
         speed, limit: lim || null, left: trip.L - dist, leftSec: trip.T - tNow, progress: dist / trip.L, arrived, rerouting: rerouting || (following && offSince > 1.5), side: next.kind === 'arrive' ? next.side : null,
       });
     }
