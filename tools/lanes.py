@@ -38,23 +38,37 @@ xz = frame()
 
 ROADS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential"
 def fetch():
-    bb = f"{S},{W},{N},{E}"
-    q = (f'[out:json][timeout:600][maxsize:1073741824];('
-         f'way[highway~"^({ROADS})(_link)?$"]["turn:lanes"]({bb});'
-         f'way[highway~"^({ROADS})(_link)?$"]["turn:lanes:forward"]({bb});'
-         f'way[highway~"^({ROADS})(_link)?$"]["turn:lanes:backward"]({bb});'
-         f'way[highway~"^(motorway|trunk)$"][ref]({bb});'
-         f'way[highway~"_link$"]["destination"]({bb});'
-         f'way[highway~"_link$"]["destination:ref"]({bb});'
-         f');out tags geom;node[highway=motorway_junction][ref]({bb});out;')
-    for host in ("overpass-api.de", "overpass.private.coffee", "overpass.kumi.systems"):
-        try:
-            req = urllib.request.Request(f"https://{host}/api/interpreter", data=("data=" + urllib.parse.quote(q)).encode(),
-                                         headers={"User-Agent": "mcdrives-build"})
-            d = json.loads(urllib.request.urlopen(req, timeout=900).read())
-            if d.get("elements"): return d
-        except Exception as ex: print(f"lanes: {host} failed: {ex}", file=sys.stderr)
-    sys.exit("lanes: no Overpass server answered")
+    """The tags for the map's box, asked tile by tile (one query for a county times out), each tile retried."""
+    import time
+    def ask(bb):
+        q = (f'[out:json][timeout:180];('
+             f'way[highway~"^({ROADS})(_link)?$"]["turn:lanes"]({bb});'
+             f'way[highway~"^({ROADS})(_link)?$"]["turn:lanes:forward"]({bb});'
+             f'way[highway~"^({ROADS})(_link)?$"]["turn:lanes:backward"]({bb});'
+             f'way[highway~"^(motorway|trunk)$"][ref]({bb});'
+             f'way[highway~"_link$"]["destination"]({bb});'
+             f'way[highway~"_link$"]["destination:ref"]({bb});'
+             f'node[highway=motorway_junction][ref]({bb});'
+             f');out tags geom;')
+        for attempt in range(8):
+            host = ("overpass-api.de", "overpass.private.coffee", "overpass.kumi.systems")[attempt % 3]
+            try:
+                req = urllib.request.Request(f"https://{host}/api/interpreter", data=("data=" + urllib.parse.quote(q)).encode(),
+                                             headers={"User-Agent": "mcdrives-build"})
+                d = json.loads(urllib.request.urlopen(req, timeout=300).read())
+                if "elements" in d and not d.get("remark", "").startswith("runtime error"): return d["elements"]
+                print(f"lanes: {host} {bb}: {d.get('remark')}", file=sys.stderr)
+            except Exception as ex: print(f"lanes: {host} {bb} failed: {ex}", file=sys.stderr)
+            time.sleep(10 * (attempt + 1))
+        sys.exit(f"lanes: no Overpass server answered for {bb}")
+    STEP = 0.1; els = {}; lat = S
+    while lat < N:
+        lon = W
+        while lon < E:
+            for el in ask(f"{lat},{lon},{min(N, lat + STEP)},{min(E, lon + STEP)}"): els[(el["type"], el["id"])] = el
+            lon += STEP
+        lat += STEP
+    return {"elements": list(els.values())}
 
 osm = json.load(open(arg("--osm"))) if arg("--osm") else fetch()
 if arg("--save-osm"): json.dump(osm, open(arg("--save-osm"), "w"))

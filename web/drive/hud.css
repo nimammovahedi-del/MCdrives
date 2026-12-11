@@ -358,3 +358,14 @@ body.L-phoneland #gpsBox, body.L-car #gpsBox { left: 8px; top: 88px; width: 340p
 body.L-desktop #gpsBox { left: 16px; top: 104px; width: 420px; }
 body.L-desktop #gpsBox.slim { bottom: 120px; }
 body.mapmode #gpsBox { display: none !important; }
+
+/* ---------- lane arrows, route-number signs, ramp signs */
+#card .lanes { display: flex; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)); margin-top: calc(-1 * var(--px)); width: max-content; max-width: 100%; }
+#card .lane { width: calc(34 * var(--u)); height: calc(34 * var(--u)); display: flex; align-items: center; justify-content: center; opacity: .32; }
+#card .lane.on { opacity: 1; }
+#card .lane canvas { width: calc(26 * var(--u)); height: calc(26 * var(--u)); image-rendering: pixelated; }
+#card .lane + .lane { border-left: calc(2 * var(--u)) dashed rgba(255,255,255,.35); }
+body.ui-stone #card .lane + .lane { border-left-color: rgba(0,0,0,.3); }
+#card .shield { height: 1.15em; width: auto; vertical-align: -0.2em; margin-right: .3em; image-rendering: pixelated; }
+#card .then .shield { height: 1.1em; }
+#card .sign { font-size: var(--small); font-weight: var(--w-text); opacity: .85; margin-top: calc(3 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
