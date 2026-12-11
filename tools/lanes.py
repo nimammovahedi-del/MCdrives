@@ -62,7 +62,7 @@ def fetch():
             time.sleep(15 * (attempt + 1))
         print(f"lanes: no Overpass server answered for {bb}; this tile gets no lane data", file=sys.stderr)
         missed.append(bb); return []
-    STEP = 0.1; els = {}; lat = S; missed = []
+    STEP = 0.05; els = {}; lat = S; missed = []
     while lat < N:
         lon = W
         while lon < E:
