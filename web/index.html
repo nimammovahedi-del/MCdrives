@@ -981,7 +981,7 @@ function setFollow(on) {
   if (on === following) return;
   if (on) {
     if (!gps.start()) return chip.show({ icon: icon('me', '#2f6fe0', '#9cc2ff'), title: 'Location not available', sub: gps.state().why, actions: [{ label: 'Close', fn: () => chip.hide() }] });
-    following = true; offSince = 0; if (mode !== 'nav') setMode('nav'); snap = true;
+    following = true; offSince = 0; liveWas = false; liveYaw = null; poseShift.set(0, 0, 0); if (mode !== 'nav') setMode('nav'); snap = true;
   } else { hereNode(); gps.stop(); following = false; paused = !!trip; $('pause').firstChild.textContent = paused ? 'Resume' : 'Pause'; }
   document.body.classList.toggle('following', following); btnKey = ''; gbStamp = 0; dirty = true;
   whereTo.querySelector('small').textContent = following ? 'Following your location' : 'Stopped where you were';
@@ -1011,25 +1011,51 @@ async function liveReroute() {
   const left = trip.stops.filter(v => v.at > dist + 5).map(({ node, name }) => ({ node, name }));
   try { await go(trip.target ?? trip.toNode, trip.destName, left); } finally { rerouting = false; offSince = 0; offFrom = 0; }
 }
-// put the car where the phone is
+// put the car where the phone is. On the route the car is a point travelling along it: each frame it moves at
+// the phone's speed, a little faster or slower to close the gap to where the latest fix (carried on to now)
+// says it is, and never backwards. Off the route it is gps.js's own smoothed spot on the road graph.
+// A change between the two, or a big correction, fades in over a moment (poseShift) instead of hopping.
+const poseShift = new THREE.Vector3(), lastPose = new THREE.Vector3(); let liveYaw = null, liveWas = false;
 function livePose(g, dt) {
-  let y = NaN, x = g.x, z = g.z; liveOnRoute = false;
+  let y = NaN, x = g.x, z = g.z, yaw = g.yaw; const wasOn = liveOnRoute; liveOnRoute = false;
+  speed = g.speed;
   if (trip) {
-    const pr = projectTrip(x, z, dist), tol = Math.max(25, Math.min(50, g.acc || 0));
-    if (pr && pr.off < tol) { dist = Math.max(0, Math.min(trip.L, pr.d)); offSince = 0; offFrom = 0; liveOnRoute = true; }
+    const f = g.fix, pr = projectTrip(f.x, f.z, dist), tol = Math.max(25, Math.min(50, g.acc || 0));
+    if (pr && pr.off < tol) {
+      offSince = 0; offFrom = 0; liveOnRoute = true;
+      const want = Math.min(trip.L, pr.d + f.speed * Math.min(f.age, 3)), gap = want - dist;
+      if (!wasOn || Math.abs(gap) > 40) dist = Math.max(0, want);
+      else {
+        let w = f.speed + Math.max(-(0.6 * f.speed + 0.5), Math.min(5, gap * 0.7));
+        if (f.speed < 0.5) w = gap > 2 ? Math.min(1.5, gap * 0.4) : 0;
+        dist = Math.min(trip.L, dist + Math.max(0, w) * dt);
+      }
+    }
     // just starting: the route begins at the node ahead, so the car may still be short of it
     else if (dist < 1 && Math.hypot(x - trip.pts[0].x, z - trip.pts[0].z) < 150) { offSince = 0; offFrom = 0; }
     // wall-clock time off the route (a slow phone may draw only a few frames a second)
     else if (g.speed > 2) { const t = performance.now(); offFrom ||= t; offSince = (t - offFrom) / 1000; if (offSince > 4 && t - lastReroute > 8000) liveReroute(); }
-    speed = g.speed;
-    if (liveOnRoute) { const q = along(dist).p; x = q.x; z = q.z; y = yAt(dist); }
+    if (liveOnRoute) {
+      const q = along(dist).p, a = along(Math.max(0, dist - 4)).p, b = along(Math.min(trip.L, dist + 4)).p;
+      x = q.x; z = q.z; y = yAt(dist);
+      if (Math.hypot(b.x - a.x, b.z - a.z) > 0.5) yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z)); else yaw = liveYaw ?? g.yaw;
+    }
   }
-  if (isNaN(y)) {
+  // switching between the route and the free spot (or the first frame): fade the difference out
+  if (liveWas && liveOnRoute !== wasOn) poseShift.set(lastPose.x - x, 0, lastPose.z - z);
+  liveWas = true;
+  if (poseShift.lengthSq() > 6400) poseShift.set(0, 0, 0);
+  poseShift.multiplyScalar(Math.exp(-dt * 3));
+  lastPose.set(x + poseShift.x, 0, z + poseShift.z);
+  x = lastPose.x; z = lastPose.z;
+  // the body turns smoothly through a corner instead of snapping to each piece of road
+  liveYaw = liveYaw == null ? yaw : liveYaw + Math.atan2(Math.sin(yaw - liveYaw), Math.cos(yaw - liveYaw)) * (1 - Math.exp(-dt * 7));
+  if (isNaN(y) || poseShift.lengthSq() > 0.04) {
     y = smoothY(x, z, g.edge != null && !!G.edges[g.edge][6]);
     if (isNaN(y)) { if (!hReady(x, z)) packsNear(x, z, 2).forEach(hload); y = car.position.y || 1; }
   }
-  if (Math.hypot(x - car.position.x, z - car.position.z) > 0.01 || car.rotation.y !== g.yaw) dirty = true;
-  car.position.set(x, y, z); car.rotation.set(0, g.yaw, 0); heading = g.yaw;
+  if (Math.hypot(x - car.position.x, z - car.position.z) > 0.01 || car.rotation.y !== liveYaw) dirty = true;
+  car.position.set(x, y, z); car.rotation.set(0, liveYaw, 0); heading = liveYaw;
 }
 const GB_ST = { waiting: 'Finding you…', lost: 'GPS signal lost', unsupported: 'This browser cannot share your location' };
 function updateGpsBox(now, live) {
